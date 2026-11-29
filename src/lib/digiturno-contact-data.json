@@ -4702,9 +4702,9 @@
     }
   ],
   "_parcial": {
-    "intento": "2026-11-29 15:14:14",
+    "intento": "2026-11-29 17:54:27",
     "digiturno": "FALLO",
-    "contactCenter": "ok",
+    "contactCenter": "FALLO",
     "nota": "La fecha de arriba NO se movio: hay datos sin actualizar."
   }
 }
