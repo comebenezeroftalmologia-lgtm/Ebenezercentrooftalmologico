@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-27 15:26:42",
+  "updatedAt": "2026-11-30 07:23:58",
   "sources": {
     "digiturno": "http://192.168.200.11:6663/SGTWidgetGestureApi",
     "contactCenter": "https://pbx.itmsas.com/sonata/service/v1/api"
@@ -387,50 +387,50 @@
       "steps": {
         "step1": {
           "sede1": {
-            "turnos": 2981,
-            "espera": 6.1,
+            "turnos": 3108,
+            "espera": 6.0,
             "atencion": 0.0
           },
           "sede2": {
-            "turnos": 5223,
-            "espera": 27.9,
+            "turnos": 5300,
+            "espera": 28.0,
             "atencion": 0.0
           }
         },
         "step2": {
           "sede1": {
-            "turnos": 2981,
+            "turnos": 3108,
             "espera": 0.0,
-            "atencion": 4.1
+            "atencion": 4.0
           },
           "sede2": {
-            "turnos": 5223,
+            "turnos": 5300,
             "espera": 0.0,
             "atencion": 1.8
           }
         },
         "step3": {
           "sede1": {
-            "turnos": 1182,
-            "espera": 14.5,
-            "atencion": 16.8
+            "turnos": 1235,
+            "espera": 14.4,
+            "atencion": 16.9
           },
           "sede2": {
-            "turnos": 3842,
-            "espera": 21.7,
+            "turnos": 3884,
+            "espera": 21.8,
             "atencion": 6.3
           }
         },
         "step4": {
           "sede1": {
-            "turnos": 501,
-            "espera": 37.8,
-            "atencion": 17.2
+            "turnos": 513,
+            "espera": 37.6,
+            "atencion": 17.1
           },
           "sede2": {
-            "turnos": 1223,
-            "espera": 57.6,
-            "atencion": 8.1
+            "turnos": 1242,
+            "espera": 57.1,
+            "atencion": 8.0
           }
         },
         "step5": {
@@ -440,19 +440,19 @@
             "atencion": 0.0
           },
           "sede2": {
-            "turnos": 1689,
-            "espera": 21.6,
+            "turnos": 1720,
+            "espera": 21.7,
             "atencion": 2.1
           }
         }
       },
       "_extraccion": {
-        "cuando": "2026-11-27 15:26",
+        "cuando": "2026-11-30 07:23",
         "desde": "2026-11-01",
-        "hasta": "2026-11-27",
-        "registros_leidos": 16641,
-        "turnos_sede1": 4664,
-        "turnos_sede2": 11977
+        "hasta": "2026-11-30",
+        "registros_leidos": 17002,
+        "turnos_sede1": 4856,
+        "turnos_sede2": 12146
       }
     }
   ],
@@ -4452,9 +4452,9 @@
           "id": "506012",
           "name": "Mutual Subsidiado",
           "isMutual": true,
-          "recibidas": 7765,
+          "recibidas": 7767,
           "contestadas": 1452,
-          "perdidas": 6313,
+          "perdidas": 6315,
           "esperaMin": 11.5,
           "slaPct": 0.33,
           "agents": [
@@ -4512,11 +4512,11 @@
           "id": "506013",
           "name": "Mutual Contributivo",
           "isMutual": true,
-          "recibidas": 1882,
+          "recibidas": 1883,
           "contestadas": 779,
-          "perdidas": 1103,
+          "perdidas": 1104,
           "esperaMin": 8.6,
-          "slaPct": 3.99,
+          "slaPct": 3.98,
           "agents": [
             {
               "id": "1003",
@@ -4564,11 +4564,11 @@
           "id": "506014",
           "name": "PYP (Particular y Prepagada) y Ecopetrol",
           "isMutual": false,
-          "recibidas": 1094,
+          "recibidas": 1095,
           "contestadas": 996,
-          "perdidas": 98,
+          "perdidas": 99,
           "esperaMin": 0.8,
-          "slaPct": 80.8,
+          "slaPct": 80.73,
           "agents": [
             {
               "id": "1005",
@@ -4700,11 +4700,5 @@
         }
       ]
     }
-  ],
-  "_parcial": {
-    "intento": "2026-11-30 02:09:37",
-    "digiturno": "FALLO",
-    "contactCenter": "FALLO",
-    "nota": "La fecha de arriba NO se movio: hay datos sin actualizar."
-  }
+  ]
 }
