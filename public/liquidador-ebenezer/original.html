@@ -22121,11 +22121,11 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
      Valores en pesos, por médico y por parte: c = cirugía, s = sede, x = manual. */
   window.CIE_CORR = {
     '2026-10': {
-      nota: 'Incluye la corrección autorizada por el administrador el 23/11/2026: tratamientos intravítreos del 9 y 15 de octubre de Jaysi Pastrana (Cirugía +$300.000).',
+      nota: 'Incluye la corrección autorizada por el administrador el 23/11/2026 (tratamientos intravítreos del 9 y 15 de octubre de Jaysi Pastrana, Cirugía +$300.000) y el retiro, autorizado el 30/11/2026, del ajuste de $200.000 «valor pactado · APLICACIONES» del cierre de octubre: ese pacto cubría las aplicaciones que faltaban y quedó doble cuando se agregaron los renglones reales — la doctora confirmó que no le corresponde.',
       /* si la sede se vuelve a enviar DESPUÉS de esta fecha, se entiende que el
          reenvío ya trae la corrección y no se vuelve a sumar */
       desde: '2026-11-23T00:00:00Z',
-      med: { 'JAYSI PASTRANA': { CIR: { c: 300000 } } }
+      med: { 'JAYSI PASTRANA': { CIR: { c: 300000, x: -200000 } } }
     }
   };
   /* Devuelve los cierres del período listos: uno por parte y con la corrección puesta. */
@@ -22474,7 +22474,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-11-27 · 12';
+  var VER = '2026-11-30 · 13';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
