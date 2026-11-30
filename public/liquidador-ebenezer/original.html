@@ -7651,7 +7651,9 @@ function mPredecir(med, det, serv, emp, cant, totalFila, esCir){
     for(const _tc of TARIFAS_CONTRATO_M){
       if(!_tc.re.test(D)) continue;
       const _fp = (TARIFAS_V2[h]||[]).find(function(x){
-        return mGtar(x)==='M' && _tc.re.test(mNorm((x.servicio||'')+' '+(x.tipo||''))) && Number(x.valor)>1;
+        const _sx = mNorm((x.servicio||'')+' '+(x.tipo||''));
+        if(_tc.exc && _tc.exc.test(_sx)) return false;   // renglón genérico de la ficha: no manda
+        return mGtar(x)==='M' && _tc.re.test(_sx) && Number(x.valor)>1;
       });
       if(_fp) return [Number(_fp.valor), 'ficha: '+String(_fp.servicio).slice(0,42)];
       return [_tc.v, 'tarifa Mutual del contrato · '+_tc.n];
@@ -17235,6 +17237,12 @@ const TARIFAS_CONTRATO_M = [
   {re:/INYECCION\s+SUBCONJUNTIVAL/,                  v:67930,  n:'Inyección subconjuntival'},
   {re:/RECUBRIMIENTO\s+DE\s+CORNEA/,                v:165100, n:'Recubrimiento de córnea con colgajo conjuntival'},
   {re:/EXAMEN\s+BAJO\s+ANESTESIA/,                  v:162990, n:'Examen bajo anestesia general'},
+  /* Pterigión en Mutual: $95.000 (orden del administrador, 30/11/2026: «pterigio son 95 y
+     lo tienes en 60»). Así está en la ficha de Edgardo Verbel, Shirley Pomares y María
+     Sergina. `exc` evita que mande un renglón genérico de la ficha vieja — «cirugías
+     generales» o «cirugía de oft general (PTERIGION Y CHALAZION)», que son los $60.000
+     del chalazión y la cirugía general. */
+  {re:/PTERIGI(ON|O)/,                              v:95000,  n:'Cirugía de pterigión', exc:/GENERAL|CHALAZION/},
 ];
 function tarifaContratoM(det, emp){
   if(v4EmpG(emp||'')!=='M') return null;                 // solo aplica al contrato Mutual Ser
@@ -22490,7 +22498,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-11-30 · 14';
+  var VER = '2026-11-30 · 15';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
