@@ -7641,6 +7641,22 @@ function mPredecir(med, det, serv, emp, cant, totalFila, esCir){
   if(!h) return [null,'sin ficha'];
   const g = mGemp(emp);
   const D = mNorm(det+' '+serv), S = mNorm(serv);
+  /* TARIFA DEL CONTRATO MUTUAL antes del parecido (orden del administrador, 30/11/2026,
+     caso paracentesis de Alfredo Ramírez): estos procedimientos de consultorio valen lo
+     mismo en el contrato para cualquier médico. Si la ficha del médico los trae con
+     nombre propio, manda la ficha; si no, se paga la tarifa del contrato y NO se deja
+     caer en un renglón genérico por parecido (venía cayendo en «CIRUGIAS DE SEGMENTO
+     ANTERIOR $200.000» y pagaba de más). */
+  if(g==='M' && typeof TARIFAS_CONTRATO_M!=='undefined'){
+    for(const _tc of TARIFAS_CONTRATO_M){
+      if(!_tc.re.test(D)) continue;
+      const _fp = (TARIFAS_V2[h]||[]).find(function(x){
+        return mGtar(x)==='M' && _tc.re.test(mNorm((x.servicio||'')+' '+(x.tipo||''))) && Number(x.valor)>1;
+      });
+      if(_fp) return [Number(_fp.valor), 'ficha: '+String(_fp.servicio).slice(0,42)];
+      return [_tc.v, 'tarifa Mutual del contrato · '+_tc.n];
+    }
+  }
   if(S.includes('LENTES INTRAOCULARES') || mNorm(det).startsWith('LENTE ')){
     let bon = TARIFAS_V2[h].filter(t=>mNorm(t.servicio).includes('BONIFICACION') && mGtar(t)===g);
     if(!bon.length) bon = TARIFAS_V2[h].filter(t=>mNorm(t.servicio).includes('BONIFICACION'));
@@ -22474,7 +22490,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-11-30 · 13';
+  var VER = '2026-11-30 · 14';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
