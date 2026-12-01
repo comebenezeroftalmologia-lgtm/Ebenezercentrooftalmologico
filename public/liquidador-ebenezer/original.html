@@ -8065,6 +8065,7 @@ const TABLA_LENTES = {
 };
 // ===== liquidación total =====
 function liquidarV4(recs, actos, actosAll){
+  try{ if(typeof window.lectDepReset==='function') window.lectDepReset(); }catch(e){}
   /* LA FICHA MANDA (orden del administrador, 27/11/2026, caso Causil): si la ficha técnica
      viva (Excel subido) trae la fila de consultas PYP de María Carolina Causil, se liquida
      por la ficha ($ por consulta atendida) y deja de aplicar el «convenio propio» que
@@ -8821,6 +8822,14 @@ function liquidarV4(recs, actos, actosAll){
     }
     else if(g!=='M' && !esCons && cfg.sinLecturaIV && cfg.sinLecturaIV.test(D) && (pacIV.has(((r.p||'').match(/(\d{5,12})/)||[])[1]||mNorm(r.p||'')) || /INTRAVIT|AFLIBERCEPT|RANIBIZUMAB|BEVACIZUMAB|FARICIMAB|OZURDEX|ANTIANGIOG/i.test(D+' '+(r.as||'')))){
       marcar(r._src,'no_cobro'); continue; }
+    /* LECTURAS DEPURADAS DE SEDE 2 (orden del administrador, 01/12/2026): en Mutual solo se
+       le pagan a Analith las lecturas que van a oftalmología general, no las de
+       supraespecialidad. Eso no viene en el informe — lo decide quien liquida Sede 2 y lo
+       entrega en su Excel depurado. Si ese archivo está cargado para este corte, manda él. */
+    else if(g==='M' && /TOMOGRAF/.test(D) && typeof window.lectDepOK==='function' && window.lectDepOK(r)===false){
+      pago=0; regla='No está en el archivo depurado de lecturas de Sede 2 (va a supraespecialidad, no a oftalmología general)';
+      M.filas.push({fuente:'sede',fecha:r.f,pac:r.p,det:r.d,emp:r.e,t:r.t,fa:r.fa,pago,regla}); continue;
+    }
     else if(g!=='M' && cfg.octFlat && /TOMOGRAF|OCT /.test(D)){
       /* LECTURAS EN SEDE PRINCIPAL — regla de la ficha y norma del administrador (27/11/2026):
          la ficha dice «se liquidan por paciente, no por ojo». Entonces:
@@ -22537,7 +22546,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-01 · 18';
+  var VER = '2026-12-01 · 19';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -22614,6 +22623,159 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     });
     return {total:t, det:det};
   };
+})();
+</script>
+
+<script>
+/* ====== LECTURAS DEPURADAS DE SEDE 2 (Analith) — 01/12/2026 ======================
+   Quién liquida Sede 2 entrega un Excel ya depurado: de las lecturas de tomografía de
+   Mutual solo deja las que van a oftalmología general (las de supraespecialidad no son
+   de Analith). Ese criterio NO está en el informe — se comprobó contra todas sus
+   columnas —, así que el archivo manda. Aquí se lee, se guarda la lista de
+   paciente+fecha aceptadas y se comparte por la nube para todo el equipo. */
+(function(){
+  window.LECT_DEP = null;
+  try{ var g=localStorage.getItem('eb_lect_dep'); if(g){ var o=JSON.parse(g); if(o && o.claves && o.claves.length) window.LECT_DEP=o; } }catch(e){}
+
+  function mesCorte(){
+    try{
+      var m=parseInt(document.getElementById('periodoMes').value,10);
+      var a=parseInt(document.getElementById('periodoAno').value,10);
+      if(!m||!a) return '';
+      return a+'-'+(m<10?'0'+m:''+m);
+    }catch(e){ return ''; }
+  }
+  function cedDe(t){ var m=String(t||'').match(/(\d{5,12})/); return m?m[1]:''; }
+  /* Excel guarda las fechas como número de serie (46338.34…): hay que volverlas fecha */
+  function fechaDe(v){
+    var s=String(v||'').trim();
+    if(/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0,10);
+    var n=Number(s);
+    if(isFinite(n) && n>20000 && n<80000){
+      var d=new Date(Date.UTC(1899,11,30) + Math.floor(n)*86400000);
+      var mm=d.getUTCMonth()+1, dd=d.getUTCDate();
+      return d.getUTCFullYear()+'-'+(mm<10?'0'+mm:mm)+'-'+(dd<10?'0'+dd:dd);
+    }
+    var m=s.match(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);
+    if(m){ var a=m[3], b=('0'+m[2]).slice(-2), c2=('0'+m[1]).slice(-2); return a+'-'+b+'-'+c2; }
+    return s.slice(0,10);
+  }
+
+  /* true = esa lectura sí está en el archivo · false = no está (no se paga) ·
+     null = no hay archivo para este corte: el motor sigue como siempre */
+  /* Se paga tantas lecturas por paciente y día como traiga el archivo depurado: ni una más.
+     Por eso se cuenta, no se usa una lista simple. */
+  window.lectDepReset = function(){
+    var D=window.LECT_DEP; window.__lectCnt={}; window.__lectMax={};
+    if(!D || !D.claves) return;
+    for(var i=0;i<D.claves.length;i++){ var k=D.claves[i]; window.__lectMax[k]=(window.__lectMax[k]||0)+1; }
+  };
+  window.lectDepOK = function(r){
+    var D = window.LECT_DEP;
+    if(!D || !D.claves || !D.mes) return null;
+    if(D.mes !== mesCorte()) return null;
+    if(!window.__lectMax) window.lectDepReset();
+    var k = cedDe(r && (r.p||r.paciente)) + '|' + String((r&&(r.f||r.fecha))||'').slice(0,10);
+    var max = window.__lectMax[k]||0;
+    if(!max) return false;
+    var usadas = window.__lectCnt[k]||0;
+    if(usadas >= max) return false;
+    window.__lectCnt[k] = usadas+1;
+    return true;
+  };
+
+  async function cargarLecturas(file){
+    if(!file) return;
+    try{
+      var buf = await file.arrayBuffer();
+      var hojas = await cmpLeerXlsx(buf);            // devuelve [{name, rows}]
+      var filas = [];
+      for(var i=0;i<(hojas||[]).length;i++){
+        var f=(hojas[i] && hojas[i].rows) || [];
+        for(var j=0;j<f.length;j++) filas.push(f[j]);
+      }
+      if(!filas.length){ alert('No pude leer ese Excel.'); return; }
+      /* se buscan las columnas por el encabezado */
+      var iFecha=-1, iPac=-1, iDet=-1;
+      for(var k=0;k<Math.min(filas.length,8);k++){
+        var fila=filas[k]||[];
+        for(var c=0;c<fila.length;c++){
+          var t=String(fila[c]||'').toUpperCase().replace(/\s+/g,' ').trim();
+          if(/FECHA/.test(t) && iFecha<0) iFecha=c;
+          if(/PACIENTE/.test(t) && iPac<0) iPac=c;
+          /* ojo: no vale /SERVICIO/ — el encabezado trae «fecha_servicio» y se robaba la columna */
+          if(/DETALLE|CARGO/.test(t) && iDet<0) iDet=c;
+        }
+        if(iFecha>=0 && iPac>=0 && iDet>=0) break;
+      }
+      if(iFecha<0 || iPac<0 || iDet<0){ alert('Ese Excel no trae las columnas de fecha, paciente y detalle del cargo.'); return; }
+      var claves=[], meses={};
+      for(var n=0;n<filas.length;n++){
+        var f2=filas[n]||[];
+        var det=String(f2[iDet]||'').toUpperCase();
+        if(det.indexOf('TOMOGRAF')<0) continue;
+        var fe=fechaDe(f2[iFecha]);
+        var ced=cedDe(f2[iPac]);
+        if(!fe || !ced) continue;
+        claves.push(ced+'|'+fe);
+        var mm=fe.slice(0,7); meses[mm]=(meses[mm]||0)+1;
+      }
+      if(claves.length<5){ alert('Ese archivo no trae lecturas de tomografía (leí '+claves.length+').'); return; }
+      /* el corte va del 26 al 25: el mes del corte es el del mayor número de fechas + el siguiente */
+      var mesTop='', top=0;
+      for(var mk in meses) if(meses[mk]>top){ top=meses[mk]; mesTop=mk; }
+      var D2 = {claves:claves, mes:mesTop, n:claves.length, archivo:file.name,
+                por:(typeof USUARIO!=='undefined'&&USUARIO&&USUARIO.nombre)||'', t:Date.now()};
+      window.LECT_DEP=D2; window.__lectSet=null;
+      try{ localStorage.setItem('eb_lect_dep', JSON.stringify(D2)); }catch(e){}
+      try{
+        if(window.NUBE && NUBE.activa && NUBE.db && window.FB && FB.setDoc)
+          FB.setDoc(FB.doc(NUBE.db,'config','lecturas_depuradas'), D2).catch(function(){});
+      }catch(e){}
+      pintarEst();
+      alert('Listo: '+claves.length+' lecturas depuradas de '+mesTop+'. Vuelva a liquidar Sede 2.');
+    }catch(ex){ alert('No pude leer ese Excel: '+(ex&&ex.message||ex)); }
+  }
+
+  function pintarEst(){
+    var e=document.getElementById('lectDepEst'); if(!e) return;
+    var D=window.LECT_DEP;
+    e.innerHTML = D ? ('\u2713 '+D.n+' lecturas de '+D.mes+(D.archivo?(' \u00b7 '+D.archivo):'')) : 'sin cargar \u2014 el motor paga todas las del informe';
+    e.style.color = D ? '#0f766e' : '#94a3b8';
+  }
+
+  function ponerBotonLect(){
+    if(document.getElementById('btnLectDep')) return;
+    var ref=document.getElementById('btnFichaViva');
+    if(!ref || !ref.parentElement) return;
+    var lbl=document.createElement('label'); lbl.id='btnLectDep';
+    lbl.textContent='\u2b06 Lecturas depuradas de Sede 2 (Excel)';
+    lbl.style.cssText='background:#1d4ed8;color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px';
+    var inp=document.createElement('input'); inp.type='file'; inp.accept='.xlsx,.xls,.xlsm'; inp.style.display='none';
+    inp.addEventListener('change',function(e){ var f=e.target.files&&e.target.files[0]; if(f) cargarLecturas(f); inp.value=''; });
+    lbl.appendChild(inp);
+    var est=document.createElement('span'); est.id='lectDepEst'; est.style.cssText='font-size:12px';
+    ref.parentElement.appendChild(lbl); ref.parentElement.appendChild(est);
+    pintarEst();
+  }
+  var _iv=setInterval(function(){ if(document.getElementById('btnFichaViva')){ ponerBotonLect(); } }, 1200);
+
+  /* y se trae de la nube lo que haya dejado quien liquida Sede 2 */
+  var _ivn=setInterval(function(){
+    try{
+      if(!(window.NUBE && NUBE.activa && NUBE.db && window.FB && FB.getDoc)) return;
+      clearInterval(_ivn);
+      FB.getDoc(FB.doc(NUBE.db,'config','lecturas_depuradas')).then(function(sn){
+        if(!sn || !sn.exists || !sn.exists()) return;
+        var d=sn.data()||{}; if(!d.claves || !d.claves.length) return;
+        var loc=(window.LECT_DEP&&window.LECT_DEP.t)||0;
+        if(Number(d.t||0)<=loc) return;
+        window.LECT_DEP=d; window.__lectSet=null;
+        try{ localStorage.setItem('eb_lect_dep', JSON.stringify(d)); }catch(e){}
+        pintarEst();
+      }).catch(function(){});
+    }catch(e){}
+  }, 1500);
 })();
 </script>
 </body>
