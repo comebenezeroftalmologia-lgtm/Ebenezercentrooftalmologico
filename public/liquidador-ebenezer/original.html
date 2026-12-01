@@ -8826,8 +8826,8 @@ function liquidarV4(recs, actos, actosAll){
        le pagan a Analith las lecturas que van a oftalmología general, no las de
        supraespecialidad. Eso no viene en el informe — lo decide quien liquida Sede 2 y lo
        entrega en su Excel depurado. Si ese archivo está cargado para este corte, manda él. */
-    else if(g==='M' && /TOMOGRAF/.test(D) && typeof window.lectDepOK==='function' && window.lectDepOK(r)===false){
-      pago=0; regla='No está en el archivo depurado de lecturas de Sede 2 (va a supraespecialidad, no a oftalmología general)';
+    else if(/TOMOGRAF/.test(D) && typeof window.lectDepOK==='function' && window.lectDepOK(r,g)===false){
+      pago=0; regla='No está en el archivo depurado de lecturas de '+(g==='M'?'Sede 2':'Sede Principal')+' (va a supraespecialidad, no a oftalmología general)';
       M.filas.push({fuente:'sede',fecha:r.f,pac:r.p,det:r.d,emp:r.e,t:r.t,fa:r.fa,pago,regla}); continue;
     }
     else if(g!=='M' && cfg.octFlat && /TOMOGRAF|OCT /.test(D)){
@@ -22546,7 +22546,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-01 · 19';
+  var VER = '2026-12-01 · 20';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -22634,8 +22634,10 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    columnas —, así que el archivo manda. Aquí se lee, se guarda la lista de
    paciente+fecha aceptadas y se comparte por la nube para todo el equipo. */
 (function(){
-  window.LECT_DEP = null;
-  try{ var g=localStorage.getItem('eb_lect_dep'); if(g){ var o=JSON.parse(g); if(o && o.claves && o.claves.length) window.LECT_DEP=o; } }catch(e){}
+  window.LECT_DEP = {};
+  try{ var g=localStorage.getItem('eb_lect_dep'); if(g){ var o=JSON.parse(g);
+    if(o && o.claves) window.LECT_DEP={M:o};              // formato viejo: era solo Sede 2
+    else if(o && (o.M||o.P)) window.LECT_DEP=o; } }catch(e){}
 
   function mesCorte(){
     try{
@@ -22666,21 +22668,30 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
   /* Se paga tantas lecturas por paciente y día como traiga el archivo depurado: ni una más.
      Por eso se cuenta, no se usa una lista simple. */
   window.lectDepReset = function(){
-    var D=window.LECT_DEP; window.__lectCnt={}; window.__lectMax={};
-    if(!D || !D.claves) return;
-    for(var i=0;i<D.claves.length;i++){ var k=D.claves[i]; window.__lectMax[k]=(window.__lectMax[k]||0)+1; }
+    window.__lectCnt={M:{},P:{}}; window.__lectMax={M:null,P:null};
+    var T=window.LECT_DEP||{};
+    ['M','P'].forEach(function(am){
+      var D=T[am]; if(!D || !D.claves) return;
+      var mx={}; for(var i=0;i<D.claves.length;i++){ var k=D.claves[i]; mx[k]=(mx[k]||0)+1; }
+      window.__lectMax[am]=mx;
+    });
   };
-  window.lectDepOK = function(r){
-    var D = window.LECT_DEP;
+  /* ámbito: 'M' = Mutual (Sede 2) · 'P' = particulares y prepagadas (Sede Principal).
+     Cada sede carga su propio archivo depurado y manda solo sobre su parte. */
+  window.lectDepOK = function(r, g){
+    var am = (g==='M') ? 'M' : 'P';
+    var T = window.LECT_DEP||{}; var D = T[am];
     if(!D || !D.claves || !D.mes) return null;
     if(D.mes !== mesCorte()) return null;
-    if(!window.__lectMax) window.lectDepReset();
+    if(!window.__lectMax || !window.__lectMax[am]) window.lectDepReset();
+    var mx = (window.__lectMax||{})[am]; if(!mx) return null;
     var k = cedDe(r && (r.p||r.paciente)) + '|' + String((r&&(r.f||r.fecha))||'').slice(0,10);
-    var max = window.__lectMax[k]||0;
+    var max = mx[k]||0;
     if(!max) return false;
-    var usadas = window.__lectCnt[k]||0;
+    var cnt = (window.__lectCnt[am] = window.__lectCnt[am]||{});
+    var usadas = cnt[k]||0;
     if(usadas >= max) return false;
-    window.__lectCnt[k] = usadas+1;
+    cnt[k] = usadas+1;
     return true;
   };
 
@@ -22709,11 +22720,19 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
         if(iFecha>=0 && iPac>=0 && iDet>=0) break;
       }
       if(iFecha<0 || iPac<0 || iDet<0){ alert('Ese Excel no trae las columnas de fecha, paciente y detalle del cargo.'); return; }
-      var claves=[], meses={};
+      var iEmp=-1;
+      for(var k2=0;k2<Math.min(filas.length,8);k2++){
+        var fh=filas[k2]||[];
+        for(var c2=0;c2<fh.length;c2++){ var t2=String(fh[c2]||'').toUpperCase().trim(); if(/EMPRESA/.test(t2) && iEmp<0) iEmp=c2; }
+        if(iEmp>=0) break;
+      }
+      var claves=[], meses={}, nMut=0, nPyp=0;
       for(var n=0;n<filas.length;n++){
         var f2=filas[n]||[];
         var det=String(f2[iDet]||'').toUpperCase();
         if(det.indexOf('TOMOGRAF')<0) continue;
+        var empTxt = (iEmp>=0) ? String(f2[iEmp]||'').toUpperCase() : '';
+        if(/MUTUAL/.test(empTxt)) nMut++; else if(empTxt) nPyp++;
         var fe=fechaDe(f2[iFecha]);
         var ced=cedDe(f2[iPac]);
         if(!fe || !ced) continue;
@@ -22724,24 +22743,29 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       /* el corte va del 26 al 25: el mes del corte es el del mayor número de fechas + el siguiente */
       var mesTop='', top=0;
       for(var mk in meses) if(meses[mk]>top){ top=meses[mk]; mesTop=mk; }
-      var D2 = {claves:claves, mes:mesTop, n:claves.length, archivo:file.name,
+      /* ¿de qué sede es el archivo? lo dice la empresa de sus propias filas */
+      var am = (nMut >= nPyp) ? 'M' : 'P';
+      var nomSede = (am==='M') ? 'Sede 2 (Mutual)' : 'Sede Principal (particulares y prepagadas)';
+      var D2 = {claves:claves, mes:mesTop, n:claves.length, archivo:file.name, ambito:am,
                 por:(typeof USUARIO!=='undefined'&&USUARIO&&USUARIO.nombre)||'', t:Date.now()};
-      window.LECT_DEP=D2; window.__lectSet=null;
-      try{ localStorage.setItem('eb_lect_dep', JSON.stringify(D2)); }catch(e){}
+      window.LECT_DEP = window.LECT_DEP||{}; window.LECT_DEP[am]=D2; window.lectDepReset();
+      try{ localStorage.setItem('eb_lect_dep', JSON.stringify(window.LECT_DEP)); }catch(e){}
       try{
         if(window.NUBE && NUBE.activa && NUBE.db && window.FB && FB.setDoc)
-          FB.setDoc(FB.doc(NUBE.db,'config','lecturas_depuradas'), D2).catch(function(){});
+          FB.setDoc(FB.doc(NUBE.db,'config','lecturas_depuradas'), window.LECT_DEP).catch(function(){});
       }catch(e){}
       pintarEst();
-      alert('Listo: '+claves.length+' lecturas depuradas de '+mesTop+'. Vuelva a liquidar Sede 2.');
+      alert('Listo: '+claves.length+' lecturas depuradas de '+mesTop+' para '+nomSede+'.\n\nVuelva a liquidar esa sede.');
     }catch(ex){ alert('No pude leer ese Excel: '+(ex&&ex.message||ex)); }
   }
 
   function pintarEst(){
     var e=document.getElementById('lectDepEst'); if(!e) return;
-    var D=window.LECT_DEP;
-    e.innerHTML = D ? ('\u2713 '+D.n+' lecturas de '+D.mes+(D.archivo?(' \u00b7 '+D.archivo):'')) : 'sin cargar \u2014 el motor paga todas las del informe';
-    e.style.color = D ? '#0f766e' : '#94a3b8';
+    var T=window.LECT_DEP||{}, p=[];
+    if(T.M) p.push('Sede 2: '+T.M.n+' lecturas de '+T.M.mes);
+    if(T.P) p.push('Sede Principal: '+T.P.n+' lecturas de '+T.P.mes);
+    e.innerHTML = p.length ? ('\u2713 '+p.join(' \u00b7 ')) : 'sin cargar \u2014 el motor paga todas las del informe';
+    e.style.color = p.length ? '#0f766e' : '#94a3b8';
   }
 
   function ponerBotonLect(){
@@ -22749,7 +22773,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     var ref=document.getElementById('btnFichaViva');
     if(!ref || !ref.parentElement) return;
     var lbl=document.createElement('label'); lbl.id='btnLectDep';
-    lbl.textContent='\u2b06 Lecturas depuradas de Sede 2 (Excel)';
+    lbl.textContent='\u2b06 Lecturas depuradas (Excel de la sede)';
     lbl.style.cssText='background:#1d4ed8;color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px';
     var inp=document.createElement('input'); inp.type='file'; inp.accept='.xlsx,.xls,.xlsm'; inp.style.display='none';
     inp.addEventListener('change',function(e){ var f=e.target.files&&e.target.files[0]; if(f) cargarLecturas(f); inp.value=''; });
@@ -22767,11 +22791,18 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       clearInterval(_ivn);
       FB.getDoc(FB.doc(NUBE.db,'config','lecturas_depuradas')).then(function(sn){
         if(!sn || !sn.exists || !sn.exists()) return;
-        var d=sn.data()||{}; if(!d.claves || !d.claves.length) return;
-        var loc=(window.LECT_DEP&&window.LECT_DEP.t)||0;
-        if(Number(d.t||0)<=loc) return;
-        window.LECT_DEP=d; window.__lectSet=null;
-        try{ localStorage.setItem('eb_lect_dep', JSON.stringify(d)); }catch(e){}
+        var d=sn.data()||{};
+        if(d.claves) d={M:d};                       // formato viejo
+        if(!d.M && !d.P) return;
+        var T=window.LECT_DEP||{}, cambio=false;
+        ['M','P'].forEach(function(am){
+          if(!d[am] || !d[am].claves) return;
+          var loc=(T[am]&&T[am].t)||0;
+          if(Number(d[am].t||0)>loc){ T[am]=d[am]; cambio=true; }
+        });
+        if(!cambio) return;
+        window.LECT_DEP=T; window.lectDepReset();
+        try{ localStorage.setItem('eb_lect_dep', JSON.stringify(T)); }catch(e){}
         pintarEst();
       }).catch(function(){});
     }catch(e){}
