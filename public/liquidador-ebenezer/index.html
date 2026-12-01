@@ -8331,6 +8331,14 @@ function liquidarV4(recs, actos, actosAll){
     o.dias.add(_d); (o.porDia = o.porDia||{})[_d] = (o.porDia[_d]||0)+1;
   }
   for(const h of Object.keys(consAn)) anAcc[h] = anAcc[h]||{j:0,extras:0,extrasEsp:0,jornadas:[],sueltos:[],lista:[],sueltosObj:[]};
+  /* El anestesiólogo cuya agenda del mes vino TODA como «no cobro» no entraba a la
+     liquidación: sus consultas se habían descartado antes y no existía ni la casilla.
+     (01/12/2026: a Cristian Acosta se le caían sus 2 jornadas completas.) */
+  try{ for(const h of Object.keys(window.__anesNC||{})){
+    if(!(REGLAS_DOC[h] && REGLAS_DOC[h].anest)) continue;
+    anAcc[h] = anAcc[h]||{j:0,extras:0,extrasEsp:0,jornadas:[],sueltos:[],lista:[],sueltosObj:[]};
+    consAn[h] = consAn[h]||{M:0,P:0,dias:new Set(),recs:[]};
+  } }catch(e){}
   // festivos de ley dentro del período
   const fechasP = recs.map(r=>r.f.slice(0,10)).sort();
   const fest = fechasP.length? v4Festivos(fechasP[0], fechasP[fechasP.length-1]) : [];
@@ -8396,10 +8404,15 @@ function liquidarV4(recs, actos, actosAll){
       // La agenda es la jornada (regla única para los 7 anestesiólogos, decisión de Pedro Luis 06/11/2026):
       // un día de agenda atendida = una jornada, sin dividir entre 30. Rige para cortes desde el
       // 26/10/2026 (noviembre en adelante); octubre y antes quedan por el camino viejo, como se enviaron.
-      const dd = [...(C.dias||[])].sort();
+      /* los días de agenda que quedaron fuera por «no cobro» también son jornada (01/12/2026) */
+      const _anc = (window.__anesNC||{})[h] || null;
+      const _ddSet = new Set([...(C.dias||[])]);
+      let _ncDias = 0, _ncPac = 0;
+      if(_anc){ for(const _d in _anc.dias){ if(!_ddSet.has(_d)){ _ddSet.add(_d); _ncDias++; } } _ncPac = (_anc.M||0)+(_anc.P||0); }
+      const dd = [..._ddSet].sort();
       if(dd.length){ const v=dd.length*cfg.jornada;
         M.filas.push({fuente:'anestesia', emp:(C.M>=C.P?'MUTUAL SER':''), pago:v, regla:'Jornada de consulta preanestésica (por día de agenda)',
-          det:dd.length+' jornada(s) de consulta preanestésica × $'+cfg.jornada.toLocaleString()+' — '+(C.M+C.P)+' pacientes ('+C.M+' Mutual · '+C.P+' PYP) en '+dd.length+' día(s): '+dd.slice(0,14).join(' · ')+(dd.length>14?' …':'')});
+          det:dd.length+' jornada(s) de consulta preanestésica × $'+cfg.jornada.toLocaleString()+' — '+(C.M+C.P+_ncPac)+' pacientes ('+C.M+' Mutual · '+C.P+' PYP'+(_ncPac?(' · '+_ncPac+' no cobro'):'')+') en '+dd.length+' día(s)'+(_ncDias?(' — '+_ncDias+' de esos días son de agendas que vienen como «no cobro»: el paciente no se cobra pero la jornada se atendió'):'')+': '+dd.slice(0,14).join(' · ')+(dd.length>14?' …':'')});
       }
     } else {
       const jM = Math.floor(C.M/30);
@@ -10744,7 +10757,7 @@ document.getElementById('btnCalc').addEventListener('click', ()=>{
     }
   }
   const recs=[]; const sinFichaSet=new Set();
-  window.__jorNC={};  // consultas atendidas «no cobro/cortesía» por médico y día: miden la jornada, no se pagan
+  window.__jorNC={}; window.__anesNC={};  // consultas atendidas «no cobro/cortesía» por médico y día: miden la jornada, no se pagan
   for(const r of RECORDS){
     const fecha = new Date(r.fecha);
     if(isNaN(fecha)){ marcar(r,'fecha_ilegible'); continue; }
@@ -10762,6 +10775,21 @@ document.getElementById('btnCalc').addEventListener('click', ()=>{
         const _hJ = mHojaDe(r.medico);
         if(_hJ){ const _kJ=_hJ+'|'+String(r.fecha||'').slice(0,10); window.__jorNC[_kJ]=(window.__jorNC[_kJ]||0)+1; }
       }
+      /* ANESTESIÓLOGOS (01/12/2026): la consulta preanestésica de Mutual viene casi siempre
+         con el contrato «MUTUAL SER - NO COBRO - Pre Anest». El paciente no se cobra, pero
+         el anestesiólogo SÍ atendió esa agenda: el día cuenta como jornada. Sin esto, a
+         Néstor se le caían 5 jornadas de 15, a Nalieth 4 de 5 y a Cristian Acosta las 2. */
+      try{
+        if(/ANESTESIOLOG/i.test(String(r.detalle||'')+' '+String(r.servicio||'')) || /PREANEST/i.test(String(r.asunto||''))){
+          const _hA = mHojaDe(r.medico);
+          if(_hA && REGLAS_DOC[_hA] && REGLAS_DOC[_hA].anest){
+            const _A = (window.__anesNC = window.__anesNC||{});
+            const _o = (_A[_hA] = _A[_hA] || {dias:{}, M:0, P:0});
+            _o.dias[String(r.fecha||'').slice(0,10)] = true;
+            if(/MUTUAL/i.test(String(r.empresa||'')+' '+String(r.contrato||''))) _o.M++; else _o.P++;
+          }
+        }
+      }catch(e){}
       nSNC++; marcar(r,'no_cobro'); continue; }
     let _m = r.medico; let _lect = false;
     // Lecturas: el examen lo toma la agenda, la auxiliar o la técnica (cualquier nombre sin hoja),
@@ -22546,7 +22574,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-01 · 20';
+  var VER = '2026-12-01 · 22';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
