@@ -22021,7 +22021,14 @@ async function acGuardar(){
   if(AC_CTX.esR){
     const k='ACU|'+AC_CTX.med+'|R|'+AC_CTX.servicio+'|'+AC_CTX.uf;
     const prev=todos[k];
-    a={tipo:'renglon', med:AC_CTX.med, servicio:AC_CTX.servicio, uf:AC_CTX.uf, valor, texto, periodo: alc==='siempre'?'siempre':RESULT.periodoInicio, usuario:quien, fecha, hist:(prev&&prev.hist)||[]};
+    /* UN TOTAL DE LÍNEA NUNCA QUEDA «DE AQUÍ EN ADELANTE» (orden del administrador,
+       01/12/2026, caso Causil: un total de $114.300 dejado «siempre» le seguía ganando a
+       la tarifa de la ficha mes tras mes, y como el número de casos cambia, el valor
+       quedaba mal todos los meses). El total fijado vale solo para este corte; lo que se
+       quiere permanente se deja con «Corregir lo que vale cada uno», que sí se multiplica
+       por los casos que haya. */
+    if(alc==='siempre') alert('El total de una línea solo se puede fijar para este corte.\n\nSe guarda así. Si quiere que valga de aquí en adelante, use «Corregir lo que vale cada uno»: ese sí se multiplica por los casos de cada mes.');
+    a={tipo:'renglon', med:AC_CTX.med, servicio:AC_CTX.servicio, uf:AC_CTX.uf, valor, texto, periodo: RESULT.periodoInicio, usuario:quien, fecha, hist:(prev&&prev.hist)||[]};
     if(prev && !prev.quitado) a.hist.push({valor:prev.valor, texto:prev.texto, usuario:prev.usuario, fecha:prev.fecha});
     todos[k]=a;
   } else {
@@ -22498,7 +22505,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-11-30 · 15';
+  var VER = '2026-12-01 · 16';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
