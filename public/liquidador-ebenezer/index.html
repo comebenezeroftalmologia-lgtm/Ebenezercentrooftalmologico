@@ -8455,8 +8455,21 @@ function liquidarV4(recs, actos, actosAll){
       const dd = [...(C.dias||[])].sort();
       const _ncDias = 0, _ncPac = 0;
       if(dd.length){ const v=dd.length*cfg.jornada;
-        M.filas.push({fuente:'anestesia', emp:(C.M>=C.P?'MUTUAL SER':''), pago:v, regla:'Jornada de consulta preanestésica (por día de agenda)',
-          det:dd.length+' jornada(s) de consulta preanestésica × $'+cfg.jornada.toLocaleString()+' — '+(C.M+C.P+_ncPac)+' pacientes ('+C.M+' Mutual · '+C.P+' PYP'+(_ncPac?(' · '+_ncPac+' no cobro'):'')+') en '+dd.length+' día(s)'+(_ncDias?(' — '+_ncDias+' de esos días son de agendas que vienen como «no cobro»: el paciente no se cobra pero la jornada se atendió'):'')+': '+dd.slice(0,14).join(' · ')+(dd.length>14?' …':'')});
+        /* Cada día de agenda sale con su cuenta de pacientes y con la relación de los nombres
+           (orden del administrador, 01/12/2026: «debe salir el nombre del usuario a todos»).
+           Así se ve de una cuáles días son agenda de verdad y cuáles son uno o dos pacientes
+           sueltos que se colaron. */
+        const _porDia = C.porDia||{};
+        const _lst = dd.map(function(f){
+          const _n = _porDia[f]||0;
+          return {f:f, fr:'', cir:'', v:cfg.jornada, n:_n,
+                  tipo:'Jornada de consulta preanestésica — '+_n+' paciente(s)',
+                  actos:(C.recs||[]).filter(x=>x.f===f)};
+        });
+        const _pocos = dd.filter(f=>(_porDia[f]||0)<10);
+        if(_pocos.length) M.hallazgos.add('[CIR]Consulta preanestésica: '+_pocos.length+' de los '+dd.length+' días pagados tienen menos de 10 pacientes ('+_pocos.map(f=>f+': '+(_porDia[f]||0)).join(' · ')+'). Revise si esos días eran agenda o pacientes sueltos.');
+        M.filas.push({fuente:'anestesia', emp:(C.M>=C.P?'MUTUAL SER':''), pago:v, regla:'Jornada de consulta preanestésica (por día de agenda)', lista:_lst,
+          det:dd.length+' jornada(s) de consulta preanestésica × $'+cfg.jornada.toLocaleString()+' — '+(C.M+C.P+_ncPac)+' pacientes ('+C.M+' Mutual · '+C.P+' PYP) en '+dd.length+' día(s): '+dd.map(f=>f+' ('+(_porDia[f]||0)+')').join(' · ')});
       }
     } else {
       const jM = Math.floor(C.M/30);
@@ -22622,7 +22635,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-01 · 28';
+  var VER = '2026-12-01 · 29';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
