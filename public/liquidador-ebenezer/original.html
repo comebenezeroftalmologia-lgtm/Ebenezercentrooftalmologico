@@ -7879,7 +7879,16 @@ const REGLAS_DOC = {
     {re:/ABLACION|RETINOPEXIA/, P:600000, S:200000},
     {re:/CAPSULOTOMIA|IRIDOTOMIA/, P:250000, S:150000, M:55000}] },
  'CESAR ATENCIA': { soloMutual:true, consM:14000, consP:{t:'fijo',v:30000, particularPct:0.5}, cirFijas:[{re:/INTRAVITREA/, P1:450000, P:787500, S:160000, M1:220000, M:440000}, {re:/FOTOCOAGULACION/, P:460000, S:160000, M1:200000, M:400000}, {re:/RETINOBLASTOMA/, M1:293400, M:513450}] },
- 'JAYSI PASTRANA': { consM:20000, consP:{t:'jornada',v:500000,extra:50000,cupo:10,modo:'fecha',umbral:5}, cirFijas:[
+ 'JAYSI PASTRANA': { consM:20000, consP:{t:'jornada',v:500000,extra:50000,cupo:10,modo:'fecha',umbral:5},
+    /* ESCALA DE APLICACIONES INTRAVÍTREAS DE MUTUAL (tabla del contrato que entregó el
+       administrador el 01/12/2026: «Honorarios médicos de Aplicaciones de medicamentos
+       contrato Mutual SER — Dra. Pastrana, valor unilateral»). El valor POR OJO depende de
+       cuántas aplicaciones se hicieron en el mes y se aplica a TODAS:
+         1 a 30 → $160.000 · 31 a 60 → $140.000 · 61 a 99 → $120.000 · 100 o más → $100.000
+       La cantidad se cuenta por aplicaciones (ojos), no por pacientes — decisión del
+       administrador, 01/12/2026. El renglón plano de $100.000 de la ficha es solo el
+       último tramo. */
+    ivEscala:[[30,160000],[60,140000],[99,120000],[999999,100000]], cirFijas:[
     // ficha: terapia intravítrea $450.000 un ojo · $787.500 ambos · EPS Sura $220.000 / $385.000 · Mutual $100.000 por ojo
     {re:/INTRAVITREA/, P1:450000, P:787500, S1:220000, S:385000, M1:100000, M:200000},
     {re:/IMPLANTE INTRAVITREO/, P:450000, S:220000},
@@ -8929,6 +8938,25 @@ function liquidarV4(recs, actos, actosAll){
           ? 'Consulta Mutual a $'+RMc.consCond.bajo.toLocaleString()+' por ahora — va en '+(M.consM||0)+' de '+RMc.consCond.min+' pacientes del mes'+
             (faltan? ' (le faltan '+faltan+')':'')+'. Si llega a '+RMc.consCond.min+', TODAS pasan a $'+RMc.consCond.alto.toLocaleString()+' en la liquidación definitiva.'
           : 'Consulta Mutual a $'+RMc.consCond.bajo.toLocaleString()+' (atendió '+M.consM+'; con '+RMc.consCond.min+' o más serían $'+RMc.consCond.alto.toLocaleString()+')';
+    }
+    /* Escala de aplicaciones intravítreas de Mutual (Jaysi): el valor por ojo sale del total
+       de aplicaciones del mes y se vuelve a aplicar a todas las filas. */
+    const _escIV = (REGLAS_DOC[h]||{}).ivEscala;
+    if(_escIV){
+      const _esIVfila = f => f && /INTRAVITRE|ANTIANGIOG/.test(mNorm(String(f.det||''))) && v4EmpG(String(f.emp||''))==='M';
+      const _ojosDe  = f => /AMBOS|BILATERAL/.test(mNorm(String(f.det||''))) ? 2 : 1;
+      const _fIV = M.filas.filter(f => _esIVfila(f) && (f.pago||0) > 0);
+      if(_fIV.length){
+        const _nIV = _fIV.reduce((a,f)=>a+_ojosDe(f),0);
+        let _vIV = _escIV[_escIV.length-1][1], _txIV = '100 o más';
+        for(const _t of _escIV){ if(_nIV<=_t[0]){ _vIV=_t[1]; _txIV=(_t[0]>=999999?'100 o más':'hasta '+_t[0]); break; } }
+        for(const f of _fIV){
+          const _p = _vIV*_ojosDe(f);
+          if(_p!==f.pago){ M.M += _p - f.pago; f.pago = _p; }
+          f.regla = 'Aplicación intravítrea Mutual: '+_nIV+' aplicaciones en el mes → '+money(_vIV)+' por ojo'+(_ojosDe(f)===2?' (ambos ojos)':'')+' · escala del contrato ('+_txIV+')';
+        }
+        try{ M.metas.push('Aplicaciones intravítreas Mutual: '+_nIV+' en el mes → '+money(_vIV)+' cada una. Escala del contrato: 1-30 '+money(160000)+' · 31-60 '+money(140000)+' · 61-99 '+money(120000)+' · 100 o más '+money(100000)+'.'); }catch(e){}
+      }
     }
     if(cfg && cfg.consP && cfg.consP.t==='jornada'){
       const c=cfg.consP; let nj=0, extras=0;
@@ -10734,9 +10762,13 @@ document.getElementById('btnCalc').addEventListener('click', ()=>{
       if(/CAMPO VISUAL/i.test(_d)){ _m = 'ANA ALVAREZ'; _lect = true; }
       else if(/OJO SECO/i.test(String(r.asunto||''))){ _m = 'JENNIFER CORREDOR'; _lect = true; }   /* Norma del administrador (27/11/2026): SOLO lo que diga OJO SECO en el ASUNTO se toma como ojo seco. Una topografía corneal, Pentacam o Sirius refractiva sin ese asunto NO es lectura de ojo seco. */
       else if(/TOMOGRAFIA OPTICA|ANGIOTOMOGRAFIA/i.test(_d)){
-        const _cR = ((r.paciente||'').match(/(\d{5,12})/)||[])[1] || mNorm(r.paciente||'');
-        const _esIV = (_cR && _pacIVCalc.has(_cR)) || /INTRAVIT|AFLIBERCEPT|RANIBIZUMAB|BEVACIZUMAB|FARICIMAB|OZURDEX|ANTIANGIOG/i.test(_d+' '+(r.asunto||''));
-        if(!_esIV){ _m = 'ANALITH BARRIGA'; _lect = true; }
+        /* La lectura es del médico aunque el paciente tenga aplicación intravítrea en el corte
+           (orden del administrador, 27/11/2026, al pasar su listado de lecturas faltantes: ahí
+           iba un paciente de intravítreos). Antes el filtro `_esIV` dejaba esas tomografías
+           SIN dueño — no las cobraba nadie: en noviembre eran 57 lecturas de Mutual de la
+           agenda de Yina Paola, $1.282.500 que se perdían. (Regla anterior, 30/09/2026:
+           «a Analith lo que es de intravítreo no se paga».) */
+        _m = 'ANALITH BARRIGA'; _lect = true;
       }  // ficha: Lectura de tomografías (la toman Yina/Mairena/agendas)
     }
     // Reasignaciones: consultas de una agenda atendidas por otro médico (reemplazos)
@@ -22505,7 +22537,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-01 · 16';
+  var VER = '2026-12-01 · 18';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
