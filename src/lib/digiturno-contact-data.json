@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30 15:09:52",
+  "updatedAt": "2026-12-01 07:19:32",
   "sources": {
     "digiturno": "http://192.168.200.11:6663/SGTWidgetGestureApi",
     "contactCenter": "https://pbx.itmsas.com/sonata/service/v1/api"
@@ -453,6 +453,81 @@
         "registros_leidos": 17583,
         "turnos_sede1": 5083,
         "turnos_sede2": 12500
+      }
+    },
+    {
+      "year": 2026,
+      "monthNum": 12,
+      "month": "Diciembre",
+      "steps": {
+        "step1": {
+          "sede1": {
+            "turnos": 9,
+            "espera": 4.3,
+            "atencion": 0.0
+          },
+          "sede2": {
+            "turnos": 30,
+            "espera": 17.0,
+            "atencion": 0.0
+          }
+        },
+        "step2": {
+          "sede1": {
+            "turnos": 9,
+            "espera": 0.0,
+            "atencion": 2.2
+          },
+          "sede2": {
+            "turnos": 30,
+            "espera": 0.0,
+            "atencion": 1.1
+          }
+        },
+        "step3": {
+          "sede1": {
+            "turnos": 0,
+            "espera": 0.0,
+            "atencion": 0.0
+          },
+          "sede2": {
+            "turnos": 1,
+            "espera": 22.6,
+            "atencion": 12.3
+          }
+        },
+        "step4": {
+          "sede1": {
+            "turnos": 0,
+            "espera": 0.0,
+            "atencion": 0.0
+          },
+          "sede2": {
+            "turnos": 0,
+            "espera": 0.0,
+            "atencion": 0.0
+          }
+        },
+        "step5": {
+          "sede1": {
+            "turnos": 0,
+            "espera": 0.0,
+            "atencion": 0.0
+          },
+          "sede2": {
+            "turnos": 0,
+            "espera": 0.0,
+            "atencion": 0.0
+          }
+        }
+      },
+      "_extraccion": {
+        "cuando": "2026-12-01 07:19",
+        "desde": "2026-12-01",
+        "hasta": "2026-12-01",
+        "registros_leidos": 40,
+        "turnos_sede1": 9,
+        "turnos_sede2": 31
       }
     }
   ],
@@ -4699,12 +4774,25 @@
           "duracionMin": 4.0
         }
       ]
+    },
+    {
+      "year": 2026,
+      "monthNum": 12,
+      "month": "Diciembre",
+      "lines": [
+        {
+          "id": "506012",
+          "name": "Mutual Subsidiado",
+          "isMutual": true,
+          "recibidas": 1,
+          "contestadas": 0,
+          "perdidas": 1,
+          "esperaMin": 3.5,
+          "slaPct": 0.0,
+          "agents": []
+        }
+      ],
+      "agents": []
     }
-  ],
-  "_parcial": {
-    "intento": "2026-11-30 17:33:50",
-    "digiturno": "FALLO",
-    "contactCenter": "FALLO",
-    "nota": "La fecha de arriba NO se movio: hay datos sin actualizar."
-  }
+  ]
 }
