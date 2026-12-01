@@ -8331,14 +8331,8 @@ function liquidarV4(recs, actos, actosAll){
     o.dias.add(_d); (o.porDia = o.porDia||{})[_d] = (o.porDia[_d]||0)+1;
   }
   for(const h of Object.keys(consAn)) anAcc[h] = anAcc[h]||{j:0,extras:0,extrasEsp:0,jornadas:[],sueltos:[],lista:[],sueltosObj:[]};
-  /* El anestesiólogo cuya agenda del mes vino TODA como «no cobro» no entraba a la
-     liquidación: sus consultas se habían descartado antes y no existía ni la casilla.
-     (01/12/2026: a Cristian Acosta se le caían sus 2 jornadas completas.) */
-  try{ for(const h of Object.keys(window.__anesNC||{})){
-    if(!(REGLAS_DOC[h] && REGLAS_DOC[h].anest)) continue;
-    anAcc[h] = anAcc[h]||{j:0,extras:0,extrasEsp:0,jornadas:[],sueltos:[],lista:[],sueltosObj:[]};
-    consAn[h] = consAn[h]||{M:0,P:0,dias:new Set(),recs:[]};
-  } }catch(e){}
+  /* (01/12/2026) El anestesiólogo cuya agenda del mes vino toda como «no cobro» no entra:
+     el administrador decidió que esas agendas no salen. */
   // festivos de ley dentro del período
   const fechasP = recs.map(r=>r.f.slice(0,10)).sort();
   const fest = fechasP.length? v4Festivos(fechasP[0], fechasP[fechasP.length-1]) : [];
@@ -8363,7 +8357,12 @@ function liquidarV4(recs, actos, actosAll){
                     cirs:new Set(L.flatMap(o=>[...o.cirs])), pacsAt:L.flatMap(o=>o.pacsAt), actos:L.flatMap(o=>o.actos||[]), n:L.reduce((m,o)=>m+o.n,0)}];
           const pact = (cfg.franjas[d.getDay()]||[]).includes(fr) && !fest.includes(iso);
           if(pact){
-            if(!L.length && !cfg.eventual){ A.j++; A.jornadas.push(iso+' '+fr); A.lista.push({f:iso, fr, cir:'', n:0, tipo:'Turno pactado (sin cirugías registradas)'}); }
+            /* LA FICHA MANDA (orden del administrador, 01/12/2026): la ficha dice que la jornada
+               se paga «por jornada de 6 horas, POR QUIRÓFANO HABILITADO». Un turno pactado en el
+               que no hubo ninguna cirugía no habilitó quirófano: no se paga. Antes se pagaba igual
+               y eso le sumaba 6 jornadas a Néstor ($4.500.000) y 3 a Judith ($1.950.000) en
+               noviembre. Queda la nota para que se vea cuáles días fueron. */
+            if(!L.length && !cfg.eventual){ A.turnosVacios = (A.turnosVacios||[]); A.turnosVacios.push(iso+' '+fr); }
             for(const o of L){ A.j++; A.jornadas.push(iso+' '+fr); A.lista.push({f:iso, fr, cir:[...o.cirs].join(', '), n:o.at, tipo:'Jornada del turno pactado', actos:(o.actos||[]).slice()}); }
           } else {
             for(const o of L){
@@ -8404,12 +8403,11 @@ function liquidarV4(recs, actos, actosAll){
       // La agenda es la jornada (regla única para los 7 anestesiólogos, decisión de Pedro Luis 06/11/2026):
       // un día de agenda atendida = una jornada, sin dividir entre 30. Rige para cortes desde el
       // 26/10/2026 (noviembre en adelante); octubre y antes quedan por el camino viejo, como se enviaron.
-      /* los días de agenda que quedaron fuera por «no cobro» también son jornada (01/12/2026) */
-      const _anc = (window.__anesNC||{})[h] || null;
-      const _ddSet = new Set([...(C.dias||[])]);
-      let _ncDias = 0, _ncPac = 0;
-      if(_anc){ for(const _d in _anc.dias){ if(!_ddSet.has(_d)){ _ddSet.add(_d); _ncDias++; } } _ncPac = (_anc.M||0)+(_anc.P||0); }
-      const dd = [..._ddSet].sort();
+      /* Las agendas que vienen «no cobro» NO salen (orden del administrador, 01/12/2026).
+         Se probó lo contrario ese mismo día y él lo devolvió: un día de agenda cuyos
+         pacientes son todos de contrato no cobro no se paga como jornada. */
+      const dd = [...(C.dias||[])].sort();
+      const _ncDias = 0, _ncPac = 0;
       if(dd.length){ const v=dd.length*cfg.jornada;
         M.filas.push({fuente:'anestesia', emp:(C.M>=C.P?'MUTUAL SER':''), pago:v, regla:'Jornada de consulta preanestésica (por día de agenda)',
           det:dd.length+' jornada(s) de consulta preanestésica × $'+cfg.jornada.toLocaleString()+' — '+(C.M+C.P+_ncPac)+' pacientes ('+C.M+' Mutual · '+C.P+' PYP'+(_ncPac?(' · '+_ncPac+' no cobro'):'')+') en '+dd.length+' día(s)'+(_ncDias?(' — '+_ncDias+' de esos días son de agendas que vienen como «no cobro»: el paciente no se cobra pero la jornada se atendió'):'')+': '+dd.slice(0,14).join(' · ')+(dd.length>14?' …':'')});
@@ -8426,13 +8424,18 @@ function liquidarV4(recs, actos, actosAll){
       const sueltosPre = [...(C.dias||[])].filter(d=>(C.porDia&&C.porDia[d]||0)>0 && (C.porDia[d]||0)<10);
       if(sueltosPre.length) M.hallazgos.add('[CIR]'+sueltosPre.length+' día(s) con pocas consultas preanestésicas sueltas ('+sueltosPre.join(' · ')+'): no se liquidan como jornada — revise si van como paciente extra');
     }
-    if(cfg.festivos && fest.length){
-      // sólo los festivos que caen en día de jornada fija del pacto (Néstor: lunes y jueves)
+    /* La disponibilidad en festivo NO está en la ficha de nadie (comprobado hoja por hoja,
+       01/12/2026): el administrador mandó liquidar como dice la ficha, así que no se paga.
+       Si algún día se pacta, se pone en la ficha y se vuelve a encender. */
+    if(false && cfg.festivos && fest.length){
       const diasFijos = cfg.festivosDias || [1,4];
       const festPagar = fest.filter(f=>diasFijos.includes(new Date(f+'T12:00:00').getDay()));
       if(festPagar.length){ const v=festPagar.length*2*cfg.jornada; M.P += v;
         const lst=[]; for(const f of festPagar){ lst.push({f, fr:'am', cir:'FESTIVO', v:cfg.jornada, tipo:'Disponibilidad en festivo'}); lst.push({f, fr:'pm', cir:'FESTIVO', v:cfg.jornada, tipo:'Disponibilidad en festivo'}); }
         M.filas.push({fuente:'anestesia', det:festPagar.length+' festivo(s) en día de jornada fija ('+festPagar.join(' · ')+') × 2 jornadas', emp:'', pago:v, regla:'Disponibilidad en festivo pactada', lista:lst}); }
+    }
+    if((A.turnosVacios||[]).length){
+      M.hallazgos.add('[CIR]'+A.turnosVacios.length+' turno(s) pactado(s) sin ninguna cirugía registrada: no se pagan porque la ficha paga la jornada por quirófano habilitado ('+A.turnosVacios.slice(0,10).join(' · ')+(A.turnosVacios.length>10?' …':'')+'). Si ese día sí hubo quirófano, agréguelo con «Agregar un servicio que no está».');
     }
     if(cfg.coordinacion){ M.P += cfg.coordinacion;
       M.filas.push({fuente:'anestesia', det:'Coordinación de anestesia (6 h × $100.000)', emp:'', pago:cfg.coordinacion, regla:'Coordinación mensual pactada'}); }
@@ -22574,7 +22577,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-01 · 22';
+  var VER = '2026-12-01 · 24';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
