@@ -8306,6 +8306,37 @@ function liquidarV4(recs, actos, actosAll){
                     proc:a.proc||'', quir:a.quir||'', emp:a.emp||''}); }
     if(/RETINA|VITRECTOMIA|QUERATOPLASTIA|TRASPLANTE|DERMATO|ORTOPED/.test(mNorm(a.proc))) o.esp++;
   }
+  // festivos de ley dentro del período (se necesitan ya para el mapa de ocupación)
+  const fechasP = recs.map(r=>r.f.slice(0,10)).sort();
+  const fest = fechasP.length? v4Festivos(fechasP[0], fechasP[fechasP.length-1]) : [];
+  const _isoD = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  /* Mapa de ocupación: qué anestesiólogo tiene jornada (turno pactado, o 2+ cirugías) en cada
+     fecha+franja. Sirve para no pagar dos veces la misma franja: una sola cirugía suelta en una
+     franja que ya es jornada de otro no se paga. Leído de la liquidación real del administrador
+     (hoja «Anestesia» del corte 26/10–25/11). */
+  window.__anOcup = {};
+  /* Cirugías atendidas cuya casilla de anestesiólogo viene vacía: sirven para saber que el
+     quirófano de esa franja sí se habilitó (ver el turno pactado «por eventualidad»). */
+  window.__anSin = {};
+  for(const a of (actosAll||actos)){
+    if(a.anest || !/ATENDID/i.test(a.estado||'')) continue;
+    const _fr=(a.hora && a.hora>='13:00')?'pm':'am';
+    window.__anSin[a.fecha+'|'+_fr] = (window.__anSin[a.fecha+'|'+_fr]||0)+1;
+  }
+  for(const o of Object.values(franjas)){
+    const c0=(REGLAS_DOC[o.h]||{}).anest; if(!c0 || !o.at) continue;
+    const _p = c0.franjas ? (c0.franjas[new Date(o.fecha+'T12:00:00').getDay()]||[]).includes(o.fr) : false;
+    if(_p || o.at>=2) (window.__anOcup[o.fecha+'|'+o.fr] = window.__anOcup[o.fecha+'|'+o.fr]||new Set()).add(o.h);
+  }
+  if(fechasP.length) for(const h of Object.keys(REGLAS_DOC)){
+    const c0=(REGLAS_DOC[h]||{}).anest; if(!c0 || !c0.franjas || c0.eventual) continue;
+    const d0=new Date(fechasP[0]+'T12:00:00'), d1=new Date(fechasP[fechasP.length-1]+'T12:00:00');
+    for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1)){
+      const iso=_isoD(d); if(fest.includes(iso)) continue;
+      for(const fr of (c0.franjas[d.getDay()]||[])) (window.__anOcup[iso+'|'+fr] = window.__anOcup[iso+'|'+fr]||new Set()).add(h);
+    }
+  }
+  const anOtro = (iso,fr,h) => !!(window.__anOcup[iso+'|'+fr] && [...window.__anOcup[iso+'|'+fr]].some(x=>x!==h));
   const anAcc={}, diasCon={};
   for(const o of Object.values(franjas)) if(o.n>=2) diasCon[o.h+'|'+o.fecha]=(diasCon[o.h+'|'+o.fecha]||0)+1;
   for(const o of Object.values(franjas)){
@@ -8333,21 +8364,21 @@ function liquidarV4(recs, actos, actosAll){
   for(const h of Object.keys(consAn)) anAcc[h] = anAcc[h]||{j:0,extras:0,extrasEsp:0,jornadas:[],sueltos:[],lista:[],sueltosObj:[]};
   /* (01/12/2026) El anestesiólogo cuya agenda del mes vino toda como «no cobro» no entra:
      el administrador decidió que esas agendas no salen. */
-  // festivos de ley dentro del período
-  const fechasP = recs.map(r=>r.f.slice(0,10)).sort();
-  const fest = fechasP.length? v4Festivos(fechasP[0], fechasP[fechasP.length-1]) : [];
   // Anestesiólogos con TURNOS PACTADOS en la ficha (día y franja). Reglas, según ficha y liquidación real:
   //  · el turno pactado se paga como jornada aunque no haya cirugías (salvo festivo y salvo «por eventualidad»)
   //  · solo cuentan las franjas con pacientes ATENDIDOS (todo cancelado = no hubo jornada)
   //  · «por único quirófano» (Dr. Néstor): una jornada por franja aunque haya dos quirófanos
   //  · fuera del turno pactado: con 3 o más pacientes atendidos es jornada; con 1 o 2, se pagan como pacientes extra
   if(fechasP.length){
-    const isoD = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    const isoD = _isoD;
     for(const h of Object.keys(REGLAS_DOC)){
       const cfg=REGLAS_DOC[h].anest; if(!cfg || !cfg.franjas) continue;
       const porFr={};
       for(const o of Object.values(franjas)) if(o.h===h && o.at>0) (porFr[o.fecha+'|'+o.fr]=porFr[o.fecha+'|'+o.fr]||[]).push(o);
       const A = anAcc[h] = anAcc[h]||{j:0,extras:0,extrasEsp:0,jornadas:[],sueltos:[],lista:[],sueltosObj:[]};
+      /* ¿lo llamaron este mes? Al «por eventualidad» solo se le pagan los turnos pactados
+         del mes en que efectivamente trabajó alguna franja. */
+      const _tuvoMes = Object.values(franjas).some(o=>o.h===h && o.at>0);
       const d0=new Date(fechasP[0]+'T12:00:00'), d1=new Date(fechasP[fechasP.length-1]+'T12:00:00');
       for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1)){
         const iso=isoD(d);
@@ -8357,18 +8388,33 @@ function liquidarV4(recs, actos, actosAll){
                     cirs:new Set(L.flatMap(o=>[...o.cirs])), pacsAt:L.flatMap(o=>o.pacsAt), actos:L.flatMap(o=>o.actos||[]), n:L.reduce((m,o)=>m+o.n,0)}];
           const pact = (cfg.franjas[d.getDay()]||[]).includes(fr) && !fest.includes(iso);
           if(pact){
-            /* LA FICHA MANDA (orden del administrador, 01/12/2026): la ficha dice que la jornada
-               se paga «por jornada de 6 horas, POR QUIRÓFANO HABILITADO». Un turno pactado en el
-               que no hubo ninguna cirugía no habilitó quirófano: no se paga. Antes se pagaba igual
-               y eso le sumaba 6 jornadas a Néstor ($4.500.000) y 3 a Judith ($1.950.000) en
-               noviembre. Queda la nota para que se vea cuáles días fueron. */
-            if(!L.length && !cfg.eventual){ A.turnosVacios = (A.turnosVacios||[]); A.turnosVacios.push(iso+' '+fr); }
+            /* El turno pactado se paga aunque no haya cirugías registradas: así está en la
+               liquidación real del administrador (hoja «Anestesia» del corte 26/10–25/11:
+               los renglones «Jornada de anestesia / No aplica»). Se probó quitarlo el
+               01/12/2026 y quedó mal: Néstor debe dar 31 franjas, no 24. */
+            /* «Por eventualidad» (Dr. Ovalle, Dr. Darwin): el turno pactado vacío se paga solo
+               si ese día el quirófano de esa franja sí trabajó — hay cirugías atendidas con la
+               casilla de anestesiólogo en blanco — y nadie más tiene jornada ahí. Así le dan a
+               Ovalle sus 4 jornadas (28/10, 04/11, 18/11, 25/11) y no la del 11/11, igual que en
+               la hoja real del administrador. */
+            const _hubo = cfg.eventual ? ((window.__anSin||{})[iso+'|'+fr]>0 && _tuvoMes) : true;
+            if(!L.length && _hubo){ A.j++; A.jornadas.push(iso+' '+fr); A.lista.push({f:iso, fr, cir:'', n:0, tipo:'Turno pactado (sin cirugías registradas)'}); }
             for(const o of L){ A.j++; A.jornadas.push(iso+' '+fr); A.lista.push({f:iso, fr, cir:[...o.cirs].join(', '), n:o.at, tipo:'Jornada del turno pactado', actos:(o.actos||[]).slice()}); }
           } else {
             for(const o of L){
-              if(o.at>=3){ A.j++; A.jornadas.push(iso+' '+fr); A.lista.push({f:iso, fr, cir:[...o.cirs].join(', '), n:o.at, tipo:'Jornada fuera del turno pactado', actos:(o.actos||[]).slice()}); }
-              else for(let i=0;i<o.at;i++){ if(o.esp) A.extrasEsp++; else A.extras++; A.sueltos.push(iso+' '+fr);
-                A.sueltosObj.push({f:iso, fr, cir:[...o.cirs].join(', '), pac:o.pacsAt[i]||'', esp:!!o.esp}); }
+              /* Leído de la liquidación real del administrador (hoja «Anestesia», corte 26/10–25/11):
+                 fuera del turno pactado, DOS cirugías ya son jornada (Nalieth 26/10 am, 2 cirugías,
+                 le pagaron la jornada completa). Antes el umbral era 3 y le salían 2 extras. */
+              if(o.at>=2){ A.j++; A.jornadas.push(iso+' '+fr); A.lista.push({f:iso, fr, cir:[...o.cirs].join(', '), n:o.at, tipo:'Jornada fuera del turno pactado', actos:(o.actos||[]).slice()}); }
+              else {
+                /* Una sola cirugía en una franja que YA es jornada pagada de otro anestesiólogo
+                   no se paga: el quirófano de esa franja ya se pagó una vez. Así está en la hoja
+                   real (Nalieth 26/10 pm, 18/11 am, 18/11 pm y 25/11 pm no le aparecen porque
+                   esas franjas son de Néstor; el 10/11 pm sí, porque ahí no hay jornada de nadie). */
+                if(anOtro(iso,fr,h)) continue;
+                for(let i=0;i<o.at;i++){ if(o.esp) A.extrasEsp++; else A.extras++; A.sueltos.push(iso+' '+fr);
+                  A.sueltosObj.push({f:iso, fr, cir:[...o.cirs].join(', '), pac:o.pacsAt[i]||'', esp:!!o.esp}); }
+              }
             }
           }
         }
@@ -8424,18 +8470,17 @@ function liquidarV4(recs, actos, actosAll){
       const sueltosPre = [...(C.dias||[])].filter(d=>(C.porDia&&C.porDia[d]||0)>0 && (C.porDia[d]||0)<10);
       if(sueltosPre.length) M.hallazgos.add('[CIR]'+sueltosPre.length+' día(s) con pocas consultas preanestésicas sueltas ('+sueltosPre.join(' · ')+'): no se liquidan como jornada — revise si van como paciente extra');
     }
-    /* La disponibilidad en festivo NO está en la ficha de nadie (comprobado hoja por hoja,
-       01/12/2026): el administrador mandó liquidar como dice la ficha, así que no se paga.
-       Si algún día se pacta, se pone en la ficha y se vuelve a encender. */
-    if(false && cfg.festivos && fest.length){
+    /* Disponibilidad en festivo: sí se paga — está en la liquidación real (Néstor 4 franjas
+       = $3.000.000, Judith 2 franjas del 13/11 = $1.300.000). Se probó apagarla el
+       01/12/2026 y quedó mal. `festivosFechas` permite agregar los festivos locales
+       (festividades de Cartagena) que no son festivos de ley. */
+    if(cfg.festivos && (fest.length || (cfg.festivosFechas||[]).length)){
       const diasFijos = cfg.festivosDias || [1,4];
-      const festPagar = fest.filter(f=>diasFijos.includes(new Date(f+'T12:00:00').getDay()));
+      const _festTodos = [...new Set([...fest, ...(cfg.festivosFechas||[])])].filter(f=>f>=(fechasP[0]||'') && f<=(fechasP[fechasP.length-1]||'zz')).sort();
+      const festPagar = _festTodos.filter(f=>diasFijos.includes(new Date(f+'T12:00:00').getDay()) || (cfg.festivosFechas||[]).includes(f));
       if(festPagar.length){ const v=festPagar.length*2*cfg.jornada; M.P += v;
         const lst=[]; for(const f of festPagar){ lst.push({f, fr:'am', cir:'FESTIVO', v:cfg.jornada, tipo:'Disponibilidad en festivo'}); lst.push({f, fr:'pm', cir:'FESTIVO', v:cfg.jornada, tipo:'Disponibilidad en festivo'}); }
         M.filas.push({fuente:'anestesia', det:festPagar.length+' festivo(s) en día de jornada fija ('+festPagar.join(' · ')+') × 2 jornadas', emp:'', pago:v, regla:'Disponibilidad en festivo pactada', lista:lst}); }
-    }
-    if((A.turnosVacios||[]).length){
-      M.hallazgos.add('[CIR]'+A.turnosVacios.length+' turno(s) pactado(s) sin ninguna cirugía registrada: no se pagan porque la ficha paga la jornada por quirófano habilitado ('+A.turnosVacios.slice(0,10).join(' · ')+(A.turnosVacios.length>10?' …':'')+'). Si ese día sí hubo quirófano, agréguelo con «Agregar un servicio que no está».');
     }
     if(cfg.coordinacion){ M.P += cfg.coordinacion;
       M.filas.push({fuente:'anestesia', det:'Coordinación de anestesia (6 h × $100.000)', emp:'', pago:cfg.coordinacion, regla:'Coordinación mensual pactada'}); }
@@ -22577,7 +22622,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-01 · 24';
+  var VER = '2026-12-01 · 28';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
