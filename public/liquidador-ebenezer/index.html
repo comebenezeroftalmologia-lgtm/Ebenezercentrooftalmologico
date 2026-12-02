@@ -6649,13 +6649,19 @@ var NUBE = {
     const q = FB.query(FB.collection(this.db,'liquidaciones'), FB.where('periodo','==',periodo));
     const s = await FB.getDocs(q);
     const todos=[]; s.forEach(d=>todos.push({id:d.id, ...d.data()}));
-    // Cada persona guarda su propio cierre: se muestra el ENVIADO y, si no hay, el más reciente.
+    /* Cada persona guarda su propio cierre. Se muestra el de la LIQUIDADORA de esa parte;
+       el del administrador (que entra a revisar y de paso recalcula) no la desplaza. Entre
+       iguales, el más reciente. ARREGLO 02/12/2026: antes comparaba las fechas con String(),
+       y como `actualizado` es un Timestamp, todas daban "[object Object]" — ganaba cualquiera,
+       y por eso en Cirugía salía «siau» cuando la había hecho Kimberlyn. */
+    const _ms = c => { try{ const f = c.enviadoEl || (c.actualizado && (c.actualizado.seconds ? c.actualizado.seconds*1000 : c.actualizado)) || 0;
+        return +new Date(f) || +f || 0; }catch(e){ return 0; } };
+    const _esAdmin = c => /GERENCIA|ADMINISTRADOR/i.test(String(c.porCargo||c.porRol||''));
+    const _puntos = c => (c.enviado?4e15:0) + (_esAdmin(c)?0:2e15) + _ms(c);
     const porParte={};
     for(const c of todos){
       const p=c.parte||'?'; const a=porParte[p];
-      const mejor = !a || (c.enviado && !a.enviado) ||
-        ((!!c.enviado===!!a.enviado) && String(c.enviadoEl||c.actualizado||'') > String(a.enviadoEl||a.actualizado||''));
-      if(mejor) porParte[p]=c;
+      if(!a || _puntos(c) > _puntos(a)) porParte[p]=c;
     }
     const out=Object.values(porParte);
     out._todos=todos;
@@ -16672,7 +16678,10 @@ async function nubeGuardarCierre(enviar){
     const extra = enviar ? {enviado:true, enviadoPor:(typeof USUARIO!=='undefined'&&USUARIO&&USUARIO.nombre)||'', enviadoEl:new Date().toISOString(),
       confirmPedida:false, confirmada:null} : {};
     const CAM = cambiosDelMes();   // las dos cifras, para que contabilidad no tenga que recalcular
+    /* Se guarda el rol de quien liquida: el cierre que vale es el de la liquidadora de esa
+       parte, no el del administrador que entra a revisar y de paso recalcula (02/12/2026). */
     await NUBE.guardarCierre(per, parte, { ...extra, porMedicoDet,
+      porCargo: (NUBE_ROLES[(NUBE.perfil&&NUBE.perfil.rol)||''] || ((typeof USUARIO!=='undefined'&&USUARIO&&USUARIO.cargo)||'')),
       sistema: CAM.sistema, conCambios: CAM.conCambios, difCambios: CAM.dif,
       cambios: CAM.lista.slice(0,300).map(x=>({t:x.tipo, m:x.medico, s:String(x.servicio).slice(0,70), v:x.despues,
         mo:String(x.motivo||'').slice(0,140), q:x.quien||'', a:x.alcance||''})),
@@ -22734,7 +22743,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-02 · 34';
+  var VER = '2026-12-02 · 35';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
