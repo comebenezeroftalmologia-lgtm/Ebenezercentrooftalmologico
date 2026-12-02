@@ -10068,7 +10068,11 @@ async function __cerrRefrescar(){
     window.__corteCerrado = window.__corteCerrado||{};
     var ch=false;
     ['CIR','S2','S1'].forEach(function(p){
-      var v = arr.some(function(x){ return String(x.parte||'')===p && x.enviado; });
+      /* ARREGLO 02/12/2026: una parte está CERRADA cuando la liquidadora ejecutó su
+         liquidación — que es lo que muestra el panel «Estado del cierre del mes»
+         («nadie tiene que enviar nada»). Antes esto exigía la marca `enviado`, que ya
+         no se pone nunca, y por eso un mes cerrado seguía sacando alertas de revisar. */
+      var v = arr.some(function(x){ return String(x.parte||'')===p && x.confirmada!==false; });
       var k = pe+'|'+p;
       if(!!window.__corteCerrado[k]!==v){ window.__corteCerrado[k]=v; ch=true; }
     });
@@ -10107,6 +10111,15 @@ function semaforoPintar(){
   const meds = new Map();
   for(const x of datos) meds.set(x.m, Math.round(x.cir+x.sed+(x.man||0)));
   if(cf) for(const f of cf) if(!meds.has(f.med) && (f.rec||0)>0) meds.set(f.med, 0);
+  /* «Revisar frecuencias» en TODOS otra vez (orden del administrador, 02/12/2026): si la base
+     de frecuencias marca a medio mundo, el problema es la base, no los médicos. No se marca a
+     nadie y se avisa UNA sola vez arriba. Esto cubre también el caso en que la base sí cubre
+     el corte por fecha pero es de otra sede o de otro archivo. */
+  let _frecMuchos=0, _frecTot=0;
+  if(vr){ for(const _m0 of meds.keys()){ const _v0=vr[_m0]; if(!_v0) continue; _frecTot++;
+    if((_v0.valSobra||0)>50000 || (_v0.valFalta||0)>50000) _frecMuchos++; } }
+  const _frecInutil = _frecTot>0 && (_frecMuchos >= Math.max(5, Math.ceil(_frecTot*0.4)));
+  if(_frecInutil && !baseVieja) baseVieja = '⚠ La base de frecuencias no corresponde a este corte: marcaba '+_frecMuchos+' de '+_frecTot+' médicos, así que no se usa para marcar a nadie. Cargue la base del mismo corte y de la misma sede.';
   let verdes=0, ambar=0, filasH='', cerosH='', ajuste=0;
   const MOT = {decidir:0, dif:0, frec:0, devuelta:0, revisar:0, valDecidir:0, valDif:0, aprob:0, nMed:0};
   for(const [m,tot] of meds){
@@ -10146,7 +10159,7 @@ function semaforoPintar(){
          la comparación no significa nada y marcaba a TODOS los médicos en «Revisar
          frecuencias» (27/11/2026). En ese caso no se marca: se avisa una sola vez arriba. */
       const _baseSirve = (typeof window.vBaseCubre!=='function') || window.vBaseCubre()!==false;
-      if((sinResp>50000 || sinPagar>50000) && !_cerr && _baseSirve){ estado='ambar'; razones.push('Revisar frecuencias'); if(!_yaAprob) MOT.frec++; }
+      if((sinResp>50000 || sinPagar>50000) && !_cerr && _baseSirve && !_frecInutil){ estado='ambar'; razones.push('Revisar frecuencias'); if(!_yaAprob) MOT.frec++; }
     }
     let totM = tot;
     if(rv && rv.estado==='ajuste'){ totM = Math.round(rv.valor||0); ajuste += (totM - tot); }
@@ -22292,7 +22305,9 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    enviados son la ley; no se persigue nada ni se recalcula: el tablero y el
    Reporte completo tienen que mostrar esa cifra y punto".
    Un mes queda CERRADO cuando las tres partes (Sede Principal, Sede 2 y
-   Cirugia) tienen su cierre ENVIADO y ninguna fue devuelta por contabilidad.
+   Cirugia) tienen su cierre hecho — la liquidadora ejecuto su liquidacion — y
+   ninguna fue devuelta por contabilidad (02/12/2026: antes se exigia la marca
+   "enviado", que ya no se pone, y el mes cerrado seguia alertando).
    Mientras falte una, el mes sigue abierto y el tablero recalcula como siempre. */
 (function(){
   if(window.CIE) return;
@@ -22411,7 +22426,9 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     (arr||[]).forEach(function(c){
       var p = String(c.parte||'');
       if(PARTES.indexOf(p) < 0) return;
-      if(!c.enviado) return;
+      /* ARREGLO 02/12/2026: el cierre existe = la parte está cerrada. Ya no se exige la
+         marca `enviado` (no se pone desde que el panel cierra solo al ejecutar la
+         liquidación). Lo único que vuelve a abrir el mes es que contabilidad la devuelva. */
       if(c.confirmada === false) return;          // devuelta por contabilidad: el mes no esta cerrado
       vistas[p] = 1;
       tot[p] = Math.round(Number(c.total)||0);
@@ -22712,7 +22729,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-02 · 32';
+  var VER = '2026-12-02 · 33';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
