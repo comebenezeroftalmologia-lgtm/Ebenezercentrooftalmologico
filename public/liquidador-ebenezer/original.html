@@ -122,6 +122,11 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .trow td{font-weight:750;border-top:2px solid var(--line);border-bottom:none;color:var(--acc)}
 .sintab tr td:first-child::before{content:'⚠ ';color:var(--warn)}
 .sintab td{background:rgba(251,191,36,.04)}
+/* El cuadro «Estado del cierre del mes» reusaba el estilo de las listas de pendientes y por eso
+   salía con ⚠ y fondo ámbar en cada renglón aunque las tres partes estuvieran CERRADAS
+   (orden del administrador, 02/12/2026). Aquí se le quita la alarma. */
+.estadomes tr td:first-child::before{content:none}
+.estadomes td{background:transparent}
 
 /* ---------- pendientes ---------- */
 #pendientes .panel{border-color:#4a3c14}
@@ -16575,12 +16580,12 @@ async function nubePanelEstado(){
       <td class="num">${c? (c.medicos||0) : '—'}</td>
       <td>${c? (c.porNombre||'—') : '—'}</td>
       <td>${c? fmt(c.actualizado) : '—'}</td>
-      <td>${c&&c.pendientes? '<span class="obs">'+c.pendientes+' por revisar</span>':''}</td></tr>`
+      <td></td></tr>`
       + (c && cgEsAdmin() && c.enviado ? revisionFila(c) : '');
   }).join('');
   const listos = cierres.length;
   box.innerHTML = `<div class="hint" style="margin:0 0 10px">Estado del cierre de <b>${MES[+m]} ${y}</b> — se actualiza solo cuando cada liquidadora ejecuta su liquidación. Nadie tiene que enviar nada.</div>
-    <table class="sintab"><tr><th>Liquidación</th><th>Estado</th><th class="num">Total</th><th class="num">Médicos</th><th>Quién</th><th>Cuándo</th><th></th></tr>
+    <table class="sintab estadomes"><tr><th>Liquidación</th><th>Estado</th><th class="num">Total</th><th class="num">Médicos</th><th>Quién</th><th>Cuándo</th><th></th></tr>
     ${filas}
     <tr class="trow"><td>${listos} de 3 cerradas</td><td></td><td class="num">${money(totalMes)}</td><td colspan="4"></td></tr></table>`;
 }
@@ -22729,7 +22734,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-02 · 33';
+  var VER = '2026-12-02 · 34';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
