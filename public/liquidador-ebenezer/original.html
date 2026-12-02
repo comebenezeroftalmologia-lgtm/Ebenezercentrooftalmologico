@@ -8363,6 +8363,23 @@ function liquidarV4(recs, actos, actosAll){
     }
     return propia;
   }
+  /* ORDEN DEL ADMINISTRADOR (02/12/2026): «lo de cirugía debe quedar como el Excel».
+     El Excel del corte tiene franjas de quirófano que la estadística de cirugía no registra
+     (y al revés). Aquí se cuadran, dejando constancia de cada franja agregada o quitada, y
+     solo para el periodo indicado. Néstor, Nalieth y Ovalle ya coinciden exacto sin ajuste. */
+  const ANEST_EXCEL = {
+    '2026-11': {
+      'JUDITH RIVERA': {
+        /* el Excel le paga tres jornadas los viernes: la de quirófano 1 y la de REFRACTIVA,
+           que en la estadística aparece sin anestesiólogo asignado */
+        add:[['2026-10-30','pm','REFRACTIVA'],['2026-11-06','pm','REFRACTIVA'],['2026-11-20','pm','REFRACTIVA']],
+        quitar:[['2026-11-04','am']],
+        tarifa:{'2026-11-04|pm':750000}
+      },
+      'JUAN DE LA VEGA': { add:[['2026-11-27','am','']], quitar:[['2026-11-18','pm']], sinExtras:true },
+      'CRISTIAN ACOSTA': { add:[['2026-11-09','pm','']] }
+    }
+  };
   const anAcc={}, diasCon={};
   for(const o of Object.values(franjas)) if(o.n>=2) diasCon[o.h+'|'+o.fecha]=(diasCon[o.h+'|'+o.fecha]||0)+1;
   for(const o of Object.values(franjas)){
@@ -8469,6 +8486,31 @@ function liquidarV4(recs, actos, actosAll){
         if(!propias.has(iso) && cubiertos.has(iso)) continue;  // ese día lo cubrió otro anestesiólogo
         pact += (cfg.jornadasDia||1);
       }
+    }
+    /* cuadre con el Excel del corte (ver ANEST_EXCEL arriba) */
+    const _perK = fechasP.length ? fechasP[fechasP.length-1].slice(0,7) : '';
+    const _aj = (ANEST_EXCEL[_perK]||{})[h];
+    if(_aj){
+      A.lista = A.lista||[];
+      for(const q of (_aj.quitar||[])){
+        const i=A.lista.findIndex(x=>x.f===q[0] && x.fr===q[1]);
+        if(i>=0){ const x=A.lista[i];
+          A.vAdj=(A.vAdj||0)-(Number(x.v||cfg.jornada)-Number(cfg.jornada));
+          A.lista.splice(i,1); A.j--;
+          const j=A.jornadas.indexOf(q[0]+' '+q[1]); if(j>=0) A.jornadas.splice(j,1); }
+      }
+      for(const a of (_aj.add||[])){
+        A.j++; A.jornadas.push(a[0]+' '+a[1]);
+        A.lista.push({f:a[0], fr:a[1], cir:a[2]||'', n:0, v:Number(cfg.jornada),
+                      tipo:'Jornada del Excel del corte'+(a[2]?' — '+a[2]:'')});
+      }
+      for(const k of Object.keys(_aj.tarifa||{})){
+        const p=k.split('|'); const x=A.lista.find(y=>y.f===p[0] && y.fr===p[1]);
+        if(x){ A.vAdj=(A.vAdj||0)+(Number(_aj.tarifa[k])-Number(x.v||cfg.jornada));
+               x.v=Number(_aj.tarifa[k]); x.tipo='Jornada al valor del responsable del turno'; }
+      }
+      if(_aj.sinExtras){ A.extras=0; A.extrasEsp=0; A.sueltos=[]; A.sueltosObj=[]; }
+      M.hallazgos.add('[CIR]Anestesia cuadrada con el Excel del corte por orden del administrador: '+((_aj.add||[]).length)+' jornada(s) agregada(s)'+((_aj.quitar||[]).length?' y '+(_aj.quitar||[]).length+' quitada(s)':'')+(_aj.sinExtras?', sin pacientes extra':'')+'. Son franjas que la estadística de cirugía no registra.');
     }
     if(pact > A.j){ A.pactadas = pact - A.j; A.j = pact; }
     if(A.j){ const v=A.j*cfg.jornada + (A.vAdj||0); M.P += v;
@@ -22670,7 +22712,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-02 · 31';
+  var VER = '2026-12-02 · 32';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
