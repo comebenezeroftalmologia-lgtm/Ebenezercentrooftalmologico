@@ -8,7 +8,6 @@ import {
   ArrowUp,
   ArrowUpDown,
   BarChart3,
-  Cake,
   Calendar,
   Check,
   CheckCircle2,
@@ -36,7 +35,7 @@ import {
   type VistaEmpleadosId,
 } from "@/lib/talentoHumanoTablas";
 import { limpiarDineroTH } from "@/lib/talentoHumanoExcel";
-import { PanelRevisionTH } from "@/components/workcenter/PanelRevisionTH";
+import { PanelRevisionTH, useDatosRevisionTH } from "@/components/workcenter/PanelRevisionTH";
 import { ModalImportarTH } from "@/components/workcenter/ModalImportarTH";
 import {
   type EmpleadoResumenTH,
@@ -62,15 +61,15 @@ type PestanaActiva =
 
 const ORDEN_PESTANAS: { id: PestanaActiva; etiqueta: string }[] = [
   { id: "empleados", etiqueta: "Personal" },
-  { id: "cumpleanos", etiqueta: "🎂 Cumpleaños" },
+  { id: "cumpleanos", etiqueta: "Cumpleaños" },
   { id: "retiros", etiqueta: "Retiros" },
   { id: "ausentismos", etiqueta: "Ausentismos" },
   { id: "incapacidades", etiqueta: "Incapacidades" },
   { id: "accidentes", etiqueta: "Accidentes" },
   { id: "cursos", etiqueta: "Cursos y póliza" },
   { id: "capacitaciones", etiqueta: "Capacitaciones" },
-  { id: "clima", etiqueta: "🌤️ Clima" },
-  { id: "desempeno", etiqueta: "🏅 Desempeño" },
+  { id: "clima", etiqueta: "Clima" },
+  { id: "desempeno", etiqueta: "Desempeño" },
   { id: "areas", etiqueta: "Áreas" },
 ];
 
@@ -122,7 +121,6 @@ function fmtFechaHumana(isoRaw: unknown): string {
   return `${d} ${MESES_CORTOS[mIdx]} ${y}`;
 }
 
-/** Convierte una fecha ISO en todas las variantes que una persona podría escribir en el buscador. */
 function tokensFechaBusqueda(isoRaw: unknown): string {
   if (!isoRaw) return "";
   const iso = String(isoRaw).slice(0, 10);
@@ -192,7 +190,6 @@ function metaColDeCurso(col: string): "bls_modo" | "violencia_modo" | "poliza_mo
   return "poliza_modo";
 }
 
-/** Extrae las fechas clave (ISO YYYY-MM-DD) de una fila según la pestaña para filtrar por Año/Mes/Rango. */
 function fechasClaveDeFila(slug: string, f: Fila): string[] {
   switch (slug) {
     case "empleados":
@@ -295,7 +292,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
   const [agruparPorArea, setAgruparPorArea] = useState(false);
   const [areasColapsadas, setAreasColapsadas] = useState<Set<string>>(new Set());
 
-  // Filtros universales (fecha + categorías + ordenamiento)
   const [busqueda, setBusqueda] = useState("");
   const [filtroAnio, setFiltroAnio] = useState("");
   const [filtroMes, setFiltroMes] = useState("");
@@ -304,9 +300,9 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
   const [fechaHasta, setFechaHasta] = useState("");
 
   const [filtroEstadoEmp, setFiltroEstadoEmp] = useState<"activos" | "inactivos" | "todos">("activos");
-  const [filtroCat1, setFiltroCat1] = useState(""); // Área (emp/aus) | Motivo (ret) | Estado (inc/cap) | Evento (acc) | Vigencia (cursos)
-  const [filtroCat2, setFiltroCat2] = useState(""); // Sede (emp) | EPS (aus/inc) | Contrato (cursos) | Responsable (cap)
-  const [filtroCat3, setFiltroCat3] = useState(""); // Contrato (emp) | Tipo (inc)
+  const [filtroCat1, setFiltroCat1] = useState("");
+  const [filtroCat2, setFiltroCat2] = useState("");
+  const [filtroCat3, setFiltroCat3] = useState("");
 
   const [ordenCol, setOrdenCol] = useState<string>("");
   const [ordenAsc, setOrdenAsc] = useState<boolean>(true);
@@ -324,7 +320,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
   const [cargando, setCargando] = useState(true);
   const [fallo, setFallo] = useState<string | null>(null);
 
-  // Ficha lateral deslizable (drawer)
   const [fichaFila, setFichaFila] = useState<Fila | null>(null);
   const [esNuevaFicha, setEsNuevaFicha] = useState(false);
   const [guardandoFicha, setGuardandoFicha] = useState(false);
@@ -334,7 +329,15 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const [revisionAbierta, setRevisionAbierta] = useState(false);
   const [modalImportar, setModalImportar] = useState(false);
+
+  const {
+    datos: datosRev,
+    fallo: falloRev,
+    cargando: cargandoRev,
+    traer: reintentarRev,
+  } = useDatosRevisionTH(revision);
 
   const buscarAlLlegar = useRef<string | null>(null);
 
@@ -423,7 +426,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     [areas],
   );
 
-  // Indicadores globales compactos
   const resumenPlanta = useMemo(() => {
     const activos = catalogoEmp.filter((e) => e.activo !== false);
     const inactivos = catalogoEmp.length - activos.length;
@@ -459,7 +461,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     };
   }, [catalogoEmp]);
 
-  // Años disponibles dinámicamente en la pestaña actual
   const aniosDisponibles = useMemo(() => {
     const setA = new Set<string>();
     for (const f of filas) {
@@ -471,7 +472,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     return Array.from(setA).sort((a, b) => Number(b) - Number(a));
   }, [filas, slugTabla]);
 
-  // Opciones dinámicas de categorías para la pestaña actual
   const opcionesFiltroDinamicas = useMemo(() => {
     const unicos = (col: string) => {
       const m = new Map<string, string>();
@@ -509,13 +509,11 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
   const mostrarColTotalSalario =
     slugTabla === "empleados" && (vistaEmp === "salario" || vistaEmp === "todo");
 
-  // Filtrado completo + Ordenamiento por columna
   const visibles = useMemo(() => {
     const q = sinAcentos(busqueda);
     const qDigitos = busqueda.replace(/\D/g, "");
 
     const filtradas = filas.filter((f) => {
-      // 1) Filtros propios de Personal
       if (slugTabla === "empleados") {
         if (filtroEstadoEmp === "activos" && f.activo === false) return false;
         if (filtroEstadoEmp === "inactivos" && f.activo !== false) return false;
@@ -542,7 +540,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
         if (filtroCat2 && sinAcentos(f.responsable) !== sinAcentos(filtroCat2)) return false;
       }
 
-      // 2) Filtros de Fecha (Año, Mes, Rango Desde–Hasta)
       if (filtroAnio || filtroMes || fechaDesde || fechaHasta) {
         const fechas = fechasClaveDeFila(slugTabla, f);
         if (fechas.length === 0) return false;
@@ -556,7 +553,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
         if (!cumpleFecha) return false;
       }
 
-      // 3) Buscador inteligente (nombres, cédulas con puntos, áreas y fechas humanas)
       if (!q) return true;
       if (qDigitos.length >= 4 && String(f.num_documento ?? "").replace(/\D/g, "").includes(qDigitos)) {
         return true;
@@ -575,7 +571,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
       return Object.values(f).some((v) => v != null && sinAcentos(v).includes(q));
     });
 
-    // 4) Ordenamiento por columna
     if (!ordenCol) return filtradas;
 
     const dir = ordenAsc ? 1 : -1;
@@ -595,7 +590,11 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
       if (vb == null) return -1;
       const na = Number(va);
       const nb = Number(vb);
-      if (typeof va === "number" || typeof vb === "number" || (/^-?\d+(\.\d+)?$/.test(String(va)) && /^-?\d+(\.\d+)?$/.test(String(vb)))) {
+      if (
+        typeof va === "number" ||
+        typeof vb === "number" ||
+        (/^-?\d+(\.\d+)?$/.test(String(va)) && /^-?\d+(\.\d+)?$/.test(String(vb)))
+      ) {
         if (Number.isFinite(na) && Number.isFinite(nb)) return (na - nb) * dir;
       }
       return String(va).localeCompare(String(vb), "es") * dir;
@@ -629,7 +628,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
       (slugTabla === "empleados" && filtroEstadoEmp !== "activos"),
   );
 
-  // Resumen vivo del corte filtrado actual
   const resumenFiltroVivo = useMemo(() => {
     if (slugTabla === "empleados") {
       const suma = visibles.reduce(
@@ -680,7 +678,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     }
   }
 
-  /** Guardado silencioso en celda (sin recargas ni saltos). */
   const guardarCambiosCelda = useCallback(
     async (idFila: number, cambios: Record<string, unknown>) => {
       const marca = `${idFila}-${Object.keys(cambios)[0] ?? "celda"}`;
@@ -808,13 +805,11 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     return calc !== d;
   }
 
-  // Índice actual en visibles para navegar ↑ Anterior / ↓ Siguiente en la ficha lateral
   const idxFichaEnVisibles = useMemo(() => {
     if (!fichaFila || esNuevaFicha || fichaFila.id == null) return -1;
     return visibles.findIndex((x) => Number(x.id) === Number(fichaFila.id));
   }, [fichaFila, esNuevaFicha, visibles]);
 
-  // Agrupación opcional por Área en Personal
   const gruposPersonal = useMemo(() => {
     if (slugTabla !== "empleados" || !agruparPorArea) return null;
     const mapa = new Map<string, Fila[]>();
@@ -827,342 +822,372 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
   }, [slugTabla, agruparPorArea, visibles, nombreArea]);
 
   const selectFiltroCls =
-    "h-8 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-[12px] font-medium text-[#334155] outline-none transition hover:border-[#CBD5E1] focus:border-[#1D58D8]";
+    "rounded-lg border border-[#DCE8FA] bg-white px-2.5 py-1.5 text-[12.5px] text-[#47597A] outline-none transition hover:border-[#94A3B8] focus:border-[#1D58D8]";
+
+  const totalPendientesRev = datosRev?.total ?? 0;
 
   return (
-    <div className="flex h-full flex-col gap-3 pb-10">
-      {/* 1. ENCABEZADO LIVIANO Y UNIFICADO (cero bloques pesados apilados) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6EEF8] bg-white px-5 py-3.5 shadow-[0_1px_4px_rgba(14,36,94,0.03)]">
-        <div className="flex flex-wrap items-center gap-4">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.11em] text-[#64748B]">
+    <div className="h-full overflow-y-auto bg-[#F8FAFC] px-5 pb-20 pt-5 sm:px-6">
+      <div className="mx-auto max-w-[1600px] space-y-4">
+        {/* 1. ENCABEZADO LIMPIO ESTILO CARTERA */}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="eb-label text-[11px] font-bold uppercase tracking-[0.09em] text-[#64748B]">
               WorkCenter · Talento Humano
             </p>
-            <h1 className="text-[20px] font-extrabold tracking-tight text-[#0E245E]">
-              Base de Personal y Gestión
-            </h1>
+            <h2 className="mt-1 text-[22px] font-bold leading-tight text-[#0E245E]">
+              Personal, novedades y seguimiento
+            </h2>
+            <p className="mt-0.5 text-[12.5px] text-[#64748B]">
+              <strong>{resumenPlanta.activos}</strong> colaboradores activos ({resumenPlanta.planta} planta ·{" "}
+              {resumenPlanta.fijo} fijo · {resumenPlanta.ops} OPS) · Nómina mensual:{" "}
+              <strong className="text-[#047857]">{fmtDinero(resumenPlanta.nomina) || "$ 0"}</strong> ·{" "}
+              <button
+                type="button"
+                onClick={() => setPestana("cumpleanos")}
+                className="font-semibold text-[#1D58D8] hover:underline"
+              >
+                {resumenPlanta.cumpleMes} cumpleaños en {MESES_NOMBRES[new Date().getMonth()].toLowerCase()}
+              </button>
+            </p>
           </div>
 
-          <div className="hidden h-8 w-px bg-[#E2E8F0] lg:block" />
-
-          {/* Métricas integradas como pastillas suaves */}
-          <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F1F5F9] px-3 py-1 font-semibold text-[#0F172A]">
-              <strong className="text-[#1D4ED8]">{resumenPlanta.activos}</strong> activos
-              <span className="hidden text-[11px] font-normal text-[#64748B] xl:inline">
-                ({resumenPlanta.planta} planta · {resumenPlanta.fijo} fijo · {resumenPlanta.ops} OPS)
+          <div className="flex flex-wrap items-center gap-2">
+            {aviso && (
+              <span className="inline-flex items-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-1.5 text-[12px] font-semibold text-[#15803D]">
+                <Check className="h-3.5 w-3.5" /> {aviso}
               </span>
-            </span>
+            )}
 
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-3 py-1 font-bold tabular-nums text-[#047857]">
-              {fmtDinero(resumenPlanta.nomina) || "$ 0"}
-              <span className="text-[11px] font-medium text-[#059669]">/ mes</span>
-            </span>
+            {/* Botón compacto de pendientes (sin barra atravesada) */}
+            {(totalPendientesRev > 0 || falloRev) && (
+              <button
+                type="button"
+                onClick={() => setRevisionAbierta((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                  revisionAbierta
+                    ? "border-[#991B1B] bg-[#DC2626] text-white"
+                    : "border-[#FCA5A5] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2]"
+                }`}
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                Por revisar ({falloRev ? "!" : totalPendientesRev})
+              </button>
+            )}
 
             <button
               type="button"
-              onClick={() => setPestana("cumpleanos")}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#EFF6FF] px-3 py-1 font-semibold text-[#1D4ED8] transition hover:bg-[#DBEAFE]"
+              onClick={() => setModalImportar(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE8FA] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#47597A] transition hover:border-[#94A3B8]"
             >
-              <Cake className="h-3.5 w-3.5" />
-              {resumenPlanta.cumpleMes} en {MESES_NOMBRES[new Date().getMonth()].toLowerCase()}
+              <Upload className="h-3.5 w-3.5" /> Subir Excel
             </button>
+
+            <a
+              href="/api/talento-humano/archivo?descargar=1"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE8FA] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#47597A] transition hover:border-[#94A3B8]"
+            >
+              <Download className="h-3.5 w-3.5" /> Exportar Excel
+            </a>
+
+            <Link
+              href="/talento-humano"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE8FA] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#0E245E] transition hover:border-[#1D58D8] hover:text-[#1D58D8]"
+            >
+              <BarChart3 className="h-3.5 w-3.5 text-[#1D58D8]" /> Ver gráficas
+            </Link>
+
+            {esTablaBD && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFichaFila(
+                    slugTabla === "empleados"
+                      ? {
+                          activo: true,
+                          tiene_hijos: false,
+                          num_hijos: 0,
+                          plan_complementario: false,
+                          valor_plan: 0,
+                        }
+                      : slugTabla === "accidentes"
+                      ? {
+                          anio: new Date().getFullYear(),
+                          mes: new Date().getMonth() + 1,
+                          hubo_accidente: false,
+                          num_accidentes: 0,
+                          dias_incapacidad: 0,
+                        }
+                      : slugTabla === "areas"
+                      ? { activa: true }
+                      : {},
+                  );
+                  setEsNuevaFicha(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D58D8] px-3.5 py-1.5 text-[12.5px] font-semibold text-white transition hover:bg-[#1747B0]"
+              >
+                <Plus className="h-3.5 w-3.5" /> Nuevo {tabla.singular}
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {aviso && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-1 text-[11.5px] font-semibold text-[#15803D]">
-              <Check className="h-3.5 w-3.5" /> {aviso}
-            </span>
-          )}
+        {/* Panel de revisión SOLO cuando el usuario lo abre con clic */}
+        {revisionAbierta && (
+          <PanelRevisionTH
+            datos={datosRev}
+            fallo={falloRev}
+            cargando={cargandoRev}
+            onReintentar={reintentarRev}
+            onCerrar={() => setRevisionAbierta(false)}
+            onIr={irA}
+          />
+        )}
 
-          <button
-            type="button"
-            onClick={() => setModalImportar(true)}
-            title="Sincronizar desde un Excel o pegar hojas"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#475569] transition hover:border-[#94A3B8] hover:text-[#0E245E]"
-          >
-            <Upload className="h-3.5 w-3.5" /> Importar
-          </button>
-
-          <a
-            href="/api/talento-humano/archivo?descargar=1"
-            title="Descargar respaldo en Excel con las 10 hojas"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#475569] transition hover:border-[#94A3B8] hover:text-[#0E245E]"
-          >
-            <Download className="h-3.5 w-3.5" /> Exportar
-          </a>
-
-          <Link
-            href="/talento-humano"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E245E] px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#163585]"
-          >
-            <BarChart3 className="h-3.5 w-3.5" /> Ver gráficas en vivo
-          </Link>
+        {/* 2. PESTAÑAS LIMPIAS Y PROPORCIONADAS ESTILO CARTERA (CERO EMOJIS, NUNCA APLASTADAS) */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {ORDEN_PESTANAS.map((p) => {
+            const activa = pestana === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPestana(p.id)}
+                className={`rounded-lg px-3.5 py-2 text-[12.5px] font-semibold leading-snug transition ${
+                  activa
+                    ? "bg-[#0E245E] text-white shadow-sm"
+                    : "border border-[#DCE8FA] bg-white text-[#47597A] hover:border-[#94A3B8] hover:text-[#0E245E]"
+                }`}
+              >
+                {p.etiqueta}
+              </button>
+            );
+          })}
         </div>
-      </div>
 
-      {/* 2. DATOS POR REVISAR */}
-      <PanelRevisionTH recargar={revision} onIr={irA} />
-
-      {/* 3. BARRA FLUIDA DE PESTAÑAS */}
-      <div className="flex items-center gap-1 overflow-x-auto rounded-xl border border-[#E6EEF8] bg-[#F8FAFC] p-1">
-        {ORDEN_PESTANAS.map((p) => {
-          const activa = pestana === p.id;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setPestana(p.id)}
-              className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-all ${
-                activa
-                  ? "bg-white text-[#0E245E] shadow-[0_1px_3px_rgba(14,36,94,0.10)] ring-1 ring-[#DCE8FA]"
-                  : "text-[#64748B] hover:bg-white/60 hover:text-[#0E245E]"
-              }`}
-            >
-              {p.etiqueta}
+        {errorAccion && (
+          <div className="flex items-start gap-2 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#B91C1C]">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span className="flex-1">{errorAccion}</span>
+            <button type="button" onClick={() => setErrorAccion(null)}>
+              <X className="h-3.5 w-3.5" />
             </button>
-          );
-        })}
-      </div>
+          </div>
+        )}
 
-      {errorAccion && (
-        <div className="flex items-start gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2 text-[12.5px] font-semibold text-[#B91C1C]">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span className="flex-1">{errorAccion}</span>
-          <button type="button" onClick={() => setErrorAccion(null)}>
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+        {/* PESTAÑAS ESPECIALES */}
+        {pestana === "cumpleanos" && (
+          <VistaCumpleanosTH
+            empleados={catalogoEmp}
+            areas={areas}
+            onIrAPersonal={(doc) => irA("empleados", doc, "personal")}
+          />
+        )}
 
-      {/* PESTAÑAS ESPECIALES */}
-      {pestana === "cumpleanos" && (
-        <VistaCumpleanosTH
-          empleados={catalogoEmp}
-          areas={areas}
-          onIrAPersonal={(doc) => irA("empleados", doc, "personal")}
-        />
-      )}
+        {pestana === "clima" && (
+          <VistaClimaTH
+            onGuardado={(msg) => {
+              mostrarAviso(msg);
+              setRevision((v) => v + 1);
+            }}
+          />
+        )}
 
-      {pestana === "clima" && (
-        <VistaClimaTH
-          onGuardado={(msg) => {
-            mostrarAviso(msg);
-            setRevision((v) => v + 1);
-          }}
-        />
-      )}
+        {pestana === "desempeno" && (
+          <VistaDesempenoTH
+            onGuardado={(msg) => {
+              mostrarAviso(msg);
+              setRevision((v) => v + 1);
+            }}
+          />
+        )}
 
-      {pestana === "desempeno" && (
-        <VistaDesempenoTH
-          onGuardado={(msg) => {
-            mostrarAviso(msg);
-            setRevision((v) => v + 1);
-          }}
-        />
-      )}
+        {/* 3. BARRA DE FILTROS ESTILO CARTERA */}
+        {esTablaBD && (
+          <div className="rounded-[14px] border border-[#E2EBF8] bg-white px-4 py-3 shadow-[0_1px_6px_rgba(14,36,94,0.03)]">
+            <div className="flex flex-wrap items-center gap-2">
+              {tieneFechasPestana && (
+                <>
+                  <select
+                    value={filtroAnio}
+                    onChange={(e) => setFiltroAnio(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todos los años</option>
+                    {aniosDisponibles.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
 
-      {/* 4. MESA PRINCIPAL CON FILTROS DE FECHA/CATEGORÍA Y CELDAS LIMPIAS */}
-      {esTablaBD && (
-        <div className="flex flex-col rounded-2xl border border-[#E6EEF8] bg-white shadow-[0_2px_10px_rgba(14,36,94,0.03)]">
-          {/* Barra superior de búsqueda, fechas, filtros dinámicos y botón + Nuevo */}
-          <div className="space-y-2.5 border-b border-[#EEF3FB] px-4 py-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              {/* Buscador inteligente */}
-              <div className="relative min-w-[250px] flex-1 sm:max-w-sm">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
-                <input
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
-                  placeholder="Buscar nombre, cédula, motivo o fecha (ej. octubre 2026)…"
-                  className="h-9 w-full rounded-xl border border-[#DCE8FA] bg-[#F8FAFC] pl-9 pr-8 text-[12.5px] text-[#0E245E] outline-none transition focus:border-[#1D58D8] focus:bg-white"
-                />
-                {busqueda && (
+                  <select
+                    value={filtroMes}
+                    onChange={(e) => setFiltroMes(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todos los meses</option>
+                    {MESES_NOMBRES.map((m, idx) => (
+                      <option key={m} value={String(idx + 1)}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+
                   <button
                     type="button"
-                    onClick={() => setBusqueda("")}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#334155]"
+                    onClick={() => setMostrarRango((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12.5px] font-medium transition ${
+                      mostrarRango || fechaDesde || fechaHasta
+                        ? "border-[#93C5FD] bg-[#EFF6FF] font-semibold text-[#1D4ED8]"
+                        : "border-[#DCE8FA] bg-white text-[#47597A] hover:border-[#94A3B8]"
+                    }`}
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <Calendar className="h-3.5 w-3.5" />
+                    Desde – Hasta
                   </button>
-                )}
-              </div>
+                </>
+              )}
 
-              {/* Filtros de fecha: Año + Mes + Rango Desde–Hasta */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {tieneFechasPestana && (
-                  <>
-                    <select
-                      value={filtroAnio}
-                      onChange={(e) => setFiltroAnio(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Año: Todos</option>
-                      {aniosDisponibles.map((a) => (
-                        <option key={a} value={a}>
-                          Año {a}
-                        </option>
-                      ))}
-                    </select>
-
-                    <select
-                      value={filtroMes}
-                      onChange={(e) => setFiltroMes(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Mes: Todos</option>
-                      {MESES_NOMBRES.map((m, idx) => (
-                        <option key={m} value={String(idx + 1)}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-
-                    <button
-                      type="button"
-                      onClick={() => setMostrarRango((v) => !v)}
-                      className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[12px] font-medium transition ${
-                        mostrarRango || fechaDesde || fechaHasta
-                          ? "border-[#93C5FD] bg-[#EFF6FF] text-[#1D4ED8]"
-                          : "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1]"
-                      }`}
-                    >
-                      <Calendar className="h-3.5 w-3.5" />
-                      Rango
-                    </button>
-                  </>
-                )}
-
-                {/* Filtros específicos por pestaña */}
-                {slugTabla === "empleados" && (
-                  <>
-                    <select
-                      value={filtroCat1}
-                      onChange={(e) => setFiltroCat1(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Área: Todas</option>
-                      {areas.map((a) => (
-                        <option key={a.id} value={String(a.id)}>
-                          {a.nombre}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={filtroCat2}
-                      onChange={(e) => setFiltroCat2(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Sede: Todas</option>
-                      {opcionesFiltroDinamicas.cat2.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={filtroCat3}
-                      onChange={(e) => setFiltroCat3(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Contrato: Todos</option>
-                      {opcionesFiltroDinamicas.cat3.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                )}
-
-                {slugTabla === "retiros" && (
+              {slugTabla === "empleados" && (
+                <>
+                  <select
+                    value={filtroEstadoEmp}
+                    onChange={(e) =>
+                      setFiltroEstadoEmp(e.target.value as "activos" | "inactivos" | "todos")
+                    }
+                    className={selectFiltroCls}
+                  >
+                    <option value="activos">Solo activos ({resumenPlanta.activos})</option>
+                    <option value="inactivos">Retirados ({resumenPlanta.inactivos})</option>
+                    <option value="todos">Todos</option>
+                  </select>
                   <select
                     value={filtroCat1}
                     onChange={(e) => setFiltroCat1(e.target.value)}
                     className={selectFiltroCls}
                   >
-                    <option value="">Motivo: Todos</option>
-                    {opcionesFiltroDinamicas.cat1.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
+                    <option value="">Todas las áreas</option>
+                    {areas.map((a) => (
+                      <option key={a.id} value={String(a.id)}>
+                        {a.nombre}
                       </option>
                     ))}
                   </select>
-                )}
+                  <select
+                    value={filtroCat2}
+                    onChange={(e) => setFiltroCat2(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todas las sedes</option>
+                    {opcionesFiltroDinamicas.cat2.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={filtroCat3}
+                    onChange={(e) => setFiltroCat3(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todos los contratos</option>
+                    {opcionesFiltroDinamicas.cat3.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
 
-                {slugTabla === "ausentismos" && (
-                  <>
-                    <select
-                      value={filtroCat1}
-                      onChange={(e) => setFiltroCat1(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Área: Todas</option>
-                      {opcionesFiltroDinamicas.cat1.map((a) => (
-                        <option key={a} value={a}>
-                          {a}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={filtroCat2}
-                      onChange={(e) => setFiltroCat2(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">EPS: Todas</option>
-                      {opcionesFiltroDinamicas.cat2.map((ep) => (
-                        <option key={ep} value={ep}>
-                          {ep}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                )}
+              {slugTabla === "retiros" && (
+                <select
+                  value={filtroCat1}
+                  onChange={(e) => setFiltroCat1(e.target.value)}
+                  className={selectFiltroCls}
+                >
+                  <option value="">Todos los motivos</option>
+                  {opcionesFiltroDinamicas.cat1.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              )}
 
-                {slugTabla === "incapacidades" && (
-                  <>
-                    <select
-                      value={filtroCat1}
-                      onChange={(e) => setFiltroCat1(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Estado: Todos</option>
-                      {opcionesFiltroDinamicas.cat1.map((es) => (
-                        <option key={es} value={es}>
-                          {es}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={filtroCat2}
-                      onChange={(e) => setFiltroCat2(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">EPS: Todas</option>
-                      {opcionesFiltroDinamicas.cat2.map((ep) => (
-                        <option key={ep} value={ep}>
-                          {ep}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={filtroCat3}
-                      onChange={(e) => setFiltroCat3(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Tipo: Todos</option>
-                      {opcionesFiltroDinamicas.cat3.map((tp) => (
-                        <option key={tp} value={tp}>
-                          {tp}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                )}
+              {slugTabla === "ausentismos" && (
+                <>
+                  <select
+                    value={filtroCat1}
+                    onChange={(e) => setFiltroCat1(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todas las áreas</option>
+                    {opcionesFiltroDinamicas.cat1.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={filtroCat2}
+                    onChange={(e) => setFiltroCat2(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todas las EPS</option>
+                    {opcionesFiltroDinamicas.cat2.map((ep) => (
+                      <option key={ep} value={ep}>
+                        {ep}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
 
-                {slugTabla === "accidentes" && (
+              {slugTabla === "incapacidades" && (
+                <>
+                  <select
+                    value={filtroCat1}
+                    onChange={(e) => setFiltroCat1(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todos los estados</option>
+                    {opcionesFiltroDinamicas.cat1.map((es) => (
+                      <option key={es} value={es}>
+                        {es}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={filtroCat2}
+                    onChange={(e) => setFiltroCat2(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todas las EPS</option>
+                    {opcionesFiltroDinamicas.cat2.map((ep) => (
+                      <option key={ep} value={ep}>
+                        {ep}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={filtroCat3}
+                    onChange={(e) => setFiltroCat3(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todos los tipos</option>
+                    {opcionesFiltroDinamicas.cat3.map((tp) => (
+                      <option key={tp} value={tp}>
+                        {tp}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+
+              {slugTabla === "accidentes" && (
+                <>
                   <select
                     value={filtroCat1}
                     onChange={(e) => setFiltroCat1(e.target.value)}
@@ -1172,157 +1197,144 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
                     <option value="con">Con accidente</option>
                     <option value="sin">Sin accidentes</option>
                   </select>
-                )}
-
-                {slugTabla === "cursos" && (
-                  <>
-                    <select
-                      value={filtroCat1}
-                      onChange={(e) => setFiltroCat1(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Vigencia: Todas</option>
-                      <option value="vencido">Vencidos</option>
-                      <option value="por_vencer">Por vencer (≤ 60 días)</option>
-                      <option value="sin_fecha">Sin fecha</option>
-                      <option value="al_dia">Al día</option>
-                    </select>
-                    <select
-                      value={filtroCat2}
-                      onChange={(e) => setFiltroCat2(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Contrato: Todos</option>
-                      {opcionesFiltroDinamicas.cat2.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                )}
-
-                {slugTabla === "capacitaciones" && (
-                  <>
-                    <select
-                      value={filtroCat1}
-                      onChange={(e) => setFiltroCat1(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Estado: Todos</option>
-                      {opcionesFiltroDinamicas.cat1.map((es) => (
-                        <option key={es} value={es}>
-                          {es}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={filtroCat2}
-                      onChange={(e) => setFiltroCat2(e.target.value)}
-                      className={selectFiltroCls}
-                    >
-                      <option value="">Responsable: Todos</option>
-                      {opcionesFiltroDinamicas.cat2.map((re) => (
-                        <option key={re} value={re}>
-                          {re}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                )}
-
-                {slugTabla === "accidentes" && (
                   <button
                     type="button"
                     onClick={() => void registrarMesSinAccidentes()}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 text-[12px] font-semibold text-[#15803D] hover:bg-[#DCFCE7]"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-1.5 text-[12px] font-semibold text-[#15803D] hover:bg-[#DCFCE7]"
                   >
-                    <ShieldCheck className="h-3.5 w-3.5" /> Mes sin accidentes
+                    <ShieldCheck className="h-3.5 w-3.5" /> Mes actual sin accidentes
+                  </button>
+                </>
+              )}
+
+              {slugTabla === "cursos" && (
+                <>
+                  <select
+                    value={filtroCat1}
+                    onChange={(e) => setFiltroCat1(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Toda la vigencia</option>
+                    <option value="vencido">Vencidos</option>
+                    <option value="por_vencer">Por vencer (≤ 60 días)</option>
+                    <option value="sin_fecha">Sin fecha</option>
+                    <option value="al_dia">Al día</option>
+                  </select>
+                  <select
+                    value={filtroCat2}
+                    onChange={(e) => setFiltroCat2(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todos los contratos</option>
+                    {opcionesFiltroDinamicas.cat2.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+
+              {slugTabla === "capacitaciones" && (
+                <>
+                  <select
+                    value={filtroCat1}
+                    onChange={(e) => setFiltroCat1(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todos los estados</option>
+                    {opcionesFiltroDinamicas.cat1.map((es) => (
+                      <option key={es} value={es}>
+                        {es}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={filtroCat2}
+                    onChange={(e) => setFiltroCat2(e.target.value)}
+                    className={selectFiltroCls}
+                  >
+                    <option value="">Todos los responsables</option>
+                    {opcionesFiltroDinamicas.cat2.map((re) => (
+                      <option key={re} value={re}>
+                        {re}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+
+              {/* Buscador a la derecha como en Cartera */}
+              <div className="relative ml-auto min-w-[240px]">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
+                <input
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  placeholder="Buscar nombre, cédula, motivo o fecha…"
+                  className="w-full rounded-lg border border-[#DCE8FA] py-1.5 pl-8 pr-7 text-[12.5px] text-[#0E245E] outline-none focus:border-[#1D58D8]"
+                />
+                {busqueda && (
+                  <button
+                    type="button"
+                    onClick={() => setBusqueda("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#47597A]"
+                  >
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 )}
+              </div>
 
+              {hayFiltroActivo && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setFichaFila(
-                      slugTabla === "empleados"
-                        ? {
-                            activo: true,
-                            tiene_hijos: false,
-                            num_hijos: 0,
-                            plan_complementario: false,
-                            valor_plan: 0,
-                          }
-                        : slugTabla === "accidentes"
-                        ? {
-                            anio: new Date().getFullYear(),
-                            mes: new Date().getMonth() + 1,
-                            hubo_accidente: false,
-                            num_accidentes: 0,
-                            dias_incapacidad: 0,
-                          }
-                        : slugTabla === "areas"
-                        ? { activa: true }
-                        : {},
-                    );
-                    setEsNuevaFicha(true);
-                  }}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#1D58D8] px-3.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#1747B0]"
+                  onClick={limpiarTodosLosFiltros}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#DCE8FA] px-2.5 py-1.5 text-[12px] font-semibold text-[#47597A] hover:border-[#94A3B8]"
                 >
-                  <Plus className="h-3.5 w-3.5" /> Nuevo
+                  <X className="h-3 w-3" /> Quitar filtros
                 </button>
-              </div>
+              )}
             </div>
 
-            {/* Rango exacto Desde–Hasta desplegable */}
             {mostrarRango && tieneFechasPestana && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#DBEAFE] bg-[#F8FBFF] px-3 py-2 text-[12px]">
-                <span className="font-semibold text-[#1E40AF]">Filtrar entre fechas:</span>
-                <label className="flex items-center gap-1.5 text-[#475569]">
+              <div className="mt-2.5 flex flex-wrap items-center gap-3 border-t border-[#EEF3FB] pt-2.5 text-[12px]">
+                <span className="font-semibold text-[#47597A]">Rango de fechas:</span>
+                <label className="flex items-center gap-1.5 text-[#47597A]">
                   Desde
                   <input
                     type="date"
                     value={fechaDesde}
                     onChange={(e) => setFechaDesde(e.target.value)}
-                    className="rounded-lg border border-[#BFDBFE] bg-white px-2 py-1 text-[12px] text-[#0E245E]"
+                    className="rounded-lg border border-[#DCE8FA] px-2 py-1 text-[12px] text-[#0E245E]"
                   />
                 </label>
-                <label className="flex items-center gap-1.5 text-[#475569]">
+                <label className="flex items-center gap-1.5 text-[#47597A]">
                   Hasta
                   <input
                     type="date"
                     value={fechaHasta}
                     onChange={(e) => setFechaHasta(e.target.value)}
-                    className="rounded-lg border border-[#BFDBFE] bg-white px-2 py-1 text-[12px] text-[#0E245E]"
+                    className="rounded-lg border border-[#DCE8FA] px-2 py-1 text-[12px] text-[#0E245E]"
                   />
                 </label>
-                {(fechaDesde || fechaHasta) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFechaDesde("");
-                      setFechaHasta("");
-                    }}
-                    className="text-[11.5px] font-semibold text-[#1D4ED8] hover:underline"
-                  >
-                    Quitar rango
-                  </button>
-                )}
               </div>
             )}
+          </div>
+        )}
 
-            {/* Segunda línea ligera: Vistas por bloque en Personal + Resumen vivo del filtro */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        {/* 4. TARJETA PRINCIPAL DE DATOS */}
+        {esTablaBD && (
+          <div className="rounded-[14px] border border-[#E2EBF8] bg-white p-4 shadow-[0_1px_6px_rgba(14,36,94,0.03)]">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               {slugTabla === "empleados" ? (
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {VISTAS_EMPLEADOS.map((v) => (
                     <button
                       key={v.id}
                       type="button"
                       onClick={() => setVistaEmp(v.id)}
-                      className={`rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition ${
+                      className={`rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition ${
                         vistaEmp === v.id
-                          ? "bg-[#EFF6FF] text-[#1D4ED8] ring-1 ring-[#BFDBFE]"
+                          ? "bg-[#EEF4FD] text-[#1D4ED8] ring-1 ring-[#BFDBFE]"
                           : "text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0E245E]"
                       }`}
                     >
@@ -1330,209 +1342,172 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
                     </button>
                   ))}
 
-                  <span className="mx-1 h-4 w-px bg-[#E2E8F0]" />
-
                   <button
                     type="button"
                     onClick={() => setAgruparPorArea((v) => !v)}
-                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition ${
+                    className={`ml-1 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition ${
                       agruparPorArea
-                        ? "bg-[#0E245E] text-white"
-                        : "text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0E245E]"
+                        ? "border-[#0E245E] bg-[#0E245E] text-white"
+                        : "border-[#DCE8FA] bg-white text-[#47597A] hover:border-[#94A3B8]"
                     }`}
                   >
-                    <FolderTree className="h-3 w-3" /> Agrupar por área
+                    <FolderTree className="h-3.5 w-3.5" /> Agrupar por área
                   </button>
-
-                  <div className="ml-1 inline-flex rounded-lg bg-[#F1F5F9] p-0.5 text-[11px] font-semibold">
-                    {(
-                      [
-                        ["activos", `Activos (${resumenPlanta.activos})`],
-                        ["inactivos", `Retirados (${resumenPlanta.inactivos})`],
-                        ["todos", "Todos"],
-                      ] as const
-                    ).map(([k, lbl]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setFiltroEstadoEmp(k)}
-                        className={`rounded-md px-2 py-0.5 transition ${
-                          filtroEstadoEmp === k ? "bg-white text-[#0E245E] shadow-sm" : "text-[#64748B]"
-                        }`}
-                      >
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
                 </div>
               ) : (
                 <p className="text-[12px] text-[#64748B]">{tabla.descripcion}</p>
               )}
 
-              <div className="flex items-center gap-2 text-[12px]">
-                <span className="font-semibold text-[#334155]">{resumenFiltroVivo}</span>
-                {hayFiltroActivo && (
-                  <button
-                    type="button"
-                    onClick={limpiarTodosLosFiltros}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#FEF2F2] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]"
-                  >
-                    <X className="h-3 w-3" /> Limpiar filtros
-                  </button>
-                )}
+              <span className="text-[12px] font-semibold text-[#47597A]">{resumenFiltroVivo}</span>
+            </div>
+
+            {fallo && (
+              <div className="mb-3 flex items-start gap-2 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#B91C1C]">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>No se pudieron traer los datos: {fallo}</span>
               </div>
-            </div>
-          </div>
+            )}
 
-          {fallo && (
-            <div className="m-4 flex items-start gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#B91C1C]">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>No se pudieron traer los datos: {fallo}</span>
-            </div>
-          )}
-
-          {/* TABLA FLUIDA SIN FLECHAS CRUDAS NI ICONOS REPETIDOS */}
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[13px]">
-              <thead>
-                <tr className="border-b border-[#EEF3FB] bg-[#FAFBFD] text-left text-[11px] font-bold uppercase tracking-[0.05em] text-[#64748B]">
-                  <th className="w-10 px-3 py-2.5 text-center">#</th>
-                  {columnasVisibles.map((c) => {
-                    const fijoIzq = slugTabla === "empleados" && c.col === "nombre_completo";
-                    const activaOrd = ordenCol === c.col;
-                    return (
-                      <th
-                        key={c.col}
-                        style={{ minWidth: c.anchoMin }}
-                        className={`px-2.5 py-2.5 ${
-                          fijoIzq
-                            ? "sticky left-0 z-20 bg-[#FAFBFD] shadow-[2px_0_4px_rgba(14,36,94,0.03)]"
-                            : ""
-                        }`}
-                      >
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-[12.5px]">
+                <thead>
+                  <tr className="border-b border-[#E2EBF8] text-left text-[11px] font-bold uppercase tracking-[0.06em] text-[#64748B]">
+                    <th className="w-10 py-2.5 pr-2 text-center">#</th>
+                    {columnasVisibles.map((c) => {
+                      const fijoIzq = slugTabla === "empleados" && c.col === "nombre_completo";
+                      const activaOrd = ordenCol === c.col;
+                      return (
+                        <th
+                          key={c.col}
+                          style={{ minWidth: c.anchoMin }}
+                          className={`py-2.5 pr-3 ${
+                            fijoIzq ? "sticky left-0 z-20 bg-white" : ""
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => alternarOrden(c.col)}
+                            className="inline-flex items-center gap-1 uppercase tracking-[0.06em] text-[#64748B] transition hover:text-[#0E245E]"
+                          >
+                            <span>{c.etiqueta}</span>
+                            {activaOrd ? (
+                              ordenAsc ? (
+                                <ArrowUp className="h-3 w-3 text-[#1D58D8]" />
+                              ) : (
+                                <ArrowDown className="h-3 w-3 text-[#1D58D8]" />
+                              )
+                            ) : (
+                              <ArrowUpDown className="h-3 w-3 opacity-35" />
+                            )}
+                          </button>
+                        </th>
+                      );
+                    })}
+                    {mostrarColTotalSalario && (
+                      <th className="min-w-[140px] py-2.5 pr-3 text-right">
                         <button
                           type="button"
-                          onClick={() => alternarOrden(c.col)}
-                          className="inline-flex items-center gap-1 uppercase tracking-[0.05em] text-[#64748B] transition hover:text-[#0E245E]"
+                          onClick={() => alternarOrden("__total_salario__")}
+                          className="inline-flex items-center gap-1 uppercase tracking-[0.06em] text-[#047857]"
                         >
-                          <span>{c.etiqueta}</span>
-                          {activaOrd ? (
+                          <span>Total salario</span>
+                          {ordenCol === "__total_salario__" ? (
                             ordenAsc ? (
-                              <ArrowUp className="h-3 w-3 text-[#1D58D8]" />
+                              <ArrowUp className="h-3 w-3" />
                             ) : (
-                              <ArrowDown className="h-3 w-3 text-[#1D58D8]" />
+                              <ArrowDown className="h-3 w-3" />
                             )
                           ) : (
-                            <ArrowUpDown className="h-3 w-3 opacity-35" />
+                            <ArrowUpDown className="h-3 w-3 opacity-40" />
                           )}
                         </button>
                       </th>
-                    );
-                  })}
-                  {mostrarColTotalSalario && (
-                    <th className="min-w-[140px] px-3 py-2.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => alternarOrden("__total_salario__")}
-                        className="inline-flex items-center gap-1 uppercase tracking-[0.05em] text-[#047857]"
+                    )}
+                    <th className="w-24 py-2.5 text-right" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {cargando && (
+                    <tr>
+                      <td
+                        colSpan={columnasVisibles.length + (mostrarColTotalSalario ? 3 : 2)}
+                        className="py-10 text-center text-[#94A3B8]"
                       >
-                        <span>Total salario</span>
-                        {ordenCol === "__total_salario__" ? (
-                          ordenAsc ? (
-                            <ArrowUp className="h-3 w-3" />
-                          ) : (
-                            <ArrowDown className="h-3 w-3" />
-                          )
-                        ) : (
-                          <ArrowUpDown className="h-3 w-3 opacity-40" />
-                        )}
-                      </button>
-                    </th>
+                        <Loader2 className="mr-1.5 inline h-4 w-4 animate-spin" /> Cargando…
+                      </td>
+                    </tr>
                   )}
-                  <th className="w-24 px-3 py-2.5 text-right" />
-                </tr>
-              </thead>
-              <tbody>
-                {cargando && (
-                  <tr>
-                    <td
-                      colSpan={columnasVisibles.length + (mostrarColTotalSalario ? 3 : 2)}
-                      className="py-12 text-center text-[#94A3B8]"
-                    >
-                      <Loader2 className="mr-1.5 inline h-4 w-4 animate-spin" /> Cargando…
-                    </td>
-                  </tr>
-                )}
-                {!cargando && visibles.length === 0 && !fallo && (
-                  <tr>
-                    <td
-                      colSpan={columnasVisibles.length + (mostrarColTotalSalario ? 3 : 2)}
-                      className="py-12 text-center text-[#94A3B8]"
-                    >
-                      No hay registros para este filtro.{" "}
-                      {hayFiltroActivo && (
-                        <button
-                          type="button"
-                          onClick={limpiarTodosLosFiltros}
-                          className="ml-1 font-semibold text-[#1D58D8] hover:underline"
-                        >
-                          Ver todos
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                )}
+                  {!cargando && visibles.length === 0 && !fallo && (
+                    <tr>
+                      <td
+                        colSpan={columnasVisibles.length + (mostrarColTotalSalario ? 3 : 2)}
+                        className="py-10 text-center text-[#94A3B8]"
+                      >
+                        No hay registros para este filtro.{" "}
+                        {hayFiltroActivo && (
+                          <button
+                            type="button"
+                            onClick={limpiarTodosLosFiltros}
+                            className="ml-1 font-semibold text-[#1D58D8] hover:underline"
+                          >
+                            Quitar filtros
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  )}
 
-                {!cargando &&
-                  (gruposPersonal
-                    ? gruposPersonal.map(([nomGrupo, filasGrupo]) => {
-                        const colapsada = areasColapsadas.has(nomGrupo);
-                        return (
-                          <React.Fragment key={nomGrupo}>
-                            <tr className="border-b border-[#E2EBF8] bg-[#F8FAFF]">
-                              <td
-                                colSpan={columnasVisibles.length + (mostrarColTotalSalario ? 3 : 2)}
-                                className="px-3.5 py-2"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setAreasColapsadas((prev) => {
-                                      const n = new Set(prev);
-                                      if (n.has(nomGrupo)) n.delete(nomGrupo);
-                                      else n.add(nomGrupo);
-                                      return n;
-                                    })
+                  {!cargando &&
+                    (gruposPersonal
+                      ? gruposPersonal.map(([nomGrupo, filasGrupo]) => {
+                          const colapsada = areasColapsadas.has(nomGrupo);
+                          return (
+                            <React.Fragment key={nomGrupo}>
+                              <tr className="border-b border-[#E2EBF8] bg-[#F8FAFF]">
+                                <td
+                                  colSpan={
+                                    columnasVisibles.length + (mostrarColTotalSalario ? 3 : 2)
                                   }
-                                  className="flex w-full items-center gap-2 text-left text-[12px] font-bold text-[#0E245E]"
+                                  className="px-3 py-2"
                                 >
-                                  {colapsada ? (
-                                    <ChevronRight className="h-4 w-4 text-[#1D58D8]" />
-                                  ) : (
-                                    <ChevronDown className="h-4 w-4 text-[#1D58D8]" />
-                                  )}
-                                  <span>{nomGrupo}</span>
-                                  <span className="rounded-full bg-[#EBF3FE] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
-                                    {filasGrupo.length}
-                                  </span>
-                                </button>
-                              </td>
-                            </tr>
-                            {!colapsada &&
-                              filasGrupo.map((f, idx) =>
-                                renderizarFilaTabla(f, idx),
-                              )}
-                          </React.Fragment>
-                        );
-                      })
-                    : visibles.map((f, idx) => renderizarFilaTabla(f, idx)))}
-              </tbody>
-            </table>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setAreasColapsadas((prev) => {
+                                        const n = new Set(prev);
+                                        if (n.has(nomGrupo)) n.delete(nomGrupo);
+                                        else n.add(nomGrupo);
+                                        return n;
+                                      })
+                                    }
+                                    className="flex w-full items-center gap-2 text-left text-[12px] font-bold text-[#0E245E]"
+                                  >
+                                    {colapsada ? (
+                                      <ChevronRight className="h-4 w-4 text-[#1D58D8]" />
+                                    ) : (
+                                      <ChevronDown className="h-4 w-4 text-[#1D58D8]" />
+                                    )}
+                                    <span>{nomGrupo}</span>
+                                    <span className="rounded-full bg-[#EBF3FE] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
+                                      {filasGrupo.length}
+                                    </span>
+                                  </button>
+                                </td>
+                              </tr>
+                              {!colapsada &&
+                                filasGrupo.map((f, idx) => renderizarFilaTabla(f, idx))}
+                            </React.Fragment>
+                          );
+                        })
+                      : visibles.map((f, idx) => renderizarFilaTabla(f, idx)))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* 5. FICHA LATERAL DESLIZABLE A LA DERECHA (fluida, con ↑ Anterior / ↓ Siguiente) */}
+      {/* FICHA LATERAL DESLIZABLE */}
       {fichaFila && (
         <FichaLateralTH
           tabla={tabla}
@@ -1579,10 +1554,10 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
       <tr
         key={String(f.id)}
         className={`group border-b border-[#F1F5F9] transition-colors ${
-          seleccionada ? "bg-[#EFF6FF]/70" : "hover:bg-[#F8FBFF]"
+          seleccionada ? "bg-[#EFF6FF]/70" : "hover:bg-[#F8FAFC]"
         }`}
       >
-        <td className="px-3 py-2.5 text-center text-[11.5px] font-medium tabular-nums text-[#94A3B8]">
+        <td className="py-2 pr-2 text-center text-[11.5px] font-medium tabular-nums text-[#94A3B8]">
           {rowIdx + 1}
         </td>
 
@@ -1593,10 +1568,8 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
             <td
               key={c.col}
               style={{ minWidth: c.anchoMin }}
-              className={`px-2 py-2 align-middle ${
-                fijoIzq
-                  ? "sticky left-0 z-10 bg-white group-hover:bg-[#F8FBFF] shadow-[2px_0_4px_rgba(14,36,94,0.03)]"
-                  : ""
+              className={`py-2 pr-3 align-middle ${
+                fijoIzq ? "sticky left-0 z-10 bg-white group-hover:bg-[#F8FAFC]" : ""
               } ${celdaGuardando === cellKey ? "bg-[#EFF6FF]" : ""}`}
             >
               <CeldaFluidaTH
@@ -1620,12 +1593,12 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
         })}
 
         {mostrarColTotalSalario && (
-          <td className="px-3 py-2 text-right font-bold tabular-nums text-[#047857]">
+          <td className="py-2 pr-3 text-right font-bold tabular-nums text-[#047857]">
             {totalSal > 0 ? fmtDinero(totalSal) : "—"}
           </td>
         )}
 
-        <td className="whitespace-nowrap px-3 py-2 text-right">
+        <td className="whitespace-nowrap py-2 text-right">
           {slugTabla === "capacitaciones" && f.se_realizo !== true && (
             <button
               type="button"
@@ -1650,7 +1623,7 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
               setEsNuevaFicha(false);
             }}
             title="Abrir ficha lateral"
-            className="mr-0.5 rounded-lg p-1.5 text-[#64748B] opacity-70 transition hover:bg-[#EFF6FF] hover:text-[#1D58D8] group-hover:opacity-100"
+            className="mr-0.5 rounded-lg p-1.5 text-[#64748B] transition hover:bg-[#EEF4FD] hover:text-[#1D58D8]"
           >
             <PanelRightOpen className="h-3.5 w-3.5" />
           </button>
@@ -1660,7 +1633,7 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
               type="button"
               onClick={() => void borrarFila(f.id)}
               title="Eliminar registro"
-              className="rounded-lg p-1.5 text-[#94A3B8] opacity-60 transition hover:bg-[#FEF2F2] hover:text-[#B91C1C] group-hover:opacity-100"
+              className="rounded-lg p-1.5 text-[#94A3B8] transition hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -1672,7 +1645,7 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
 }
 
 /* =====================================================================
-   CELDA FLUIDA: LIMPIA EN REPOSO, EDITABLE AL HACER CLIC (CERO RIGIDEZ)
+   CELDA FLUIDA: LIMPIA EN REPOSO, EDITABLE AL CLIC
    ===================================================================== */
 
 function CeldaFluidaTH({
@@ -1724,7 +1697,6 @@ function CeldaFluidaTH({
     setTexto(textoInicial);
   }, [textoInicial]);
 
-  // 1) Sí / No: pastilla suave de 1 clic siempre limpia
   if (campo.tipo === "siNo") {
     const valBool = valorCrudo === true ? true : valorCrudo === false ? false : null;
     return (
@@ -1753,9 +1725,7 @@ function CeldaFluidaTH({
     );
   }
 
-  // MODO REPOSO LIMPIO (sin flechas nativas ni iconos de calendario repetidos)
   if (!editando) {
-    // Persona con avatar de iniciales
     if (campo.col === "nombre_completo") {
       return (
         <div className="flex items-center gap-2.5">
@@ -1772,7 +1742,7 @@ function CeldaFluidaTH({
           <button
             type="button"
             onClick={onActivar}
-            className="min-w-0 flex-1 rounded-md px-1.5 py-0.5 text-left font-semibold text-[#0E245E] transition hover:bg-[#EEF4FD]"
+            className="min-w-0 flex-1 rounded-md px-1 py-0.5 text-left font-semibold text-[#0E245E] transition hover:bg-[#EEF4FD]"
           >
             <span className="block truncate">{String(valorCrudo ?? "—")}</span>
           </button>
@@ -1780,7 +1750,6 @@ function CeldaFluidaTH({
       );
     }
 
-    // Cursos y póliza en reposo: semáforo limpio sin cajas pesadas
     if (campo.tipo === "cursoFecha") {
       const metaCol = metaColDeCurso(campo.col);
       const modo = String(fila[metaCol] ?? "");
@@ -1831,21 +1800,20 @@ function CeldaFluidaTH({
         <button
           type="button"
           onClick={onActivar}
-          className="w-full rounded-lg px-1.5 py-1 text-left transition hover:bg-[#EEF4FD]"
+          className="w-full rounded-lg px-1 py-0.5 text-left transition hover:bg-[#EEF4FD]"
         >
           {contenido}
         </button>
       );
     }
 
-    // Área en reposo
     if (campo.tipo === "area") {
       const falta = !nombreAreaResuelto;
       return (
         <button
           type="button"
           onClick={onActivar}
-          className={`w-full rounded-lg px-2 py-1 text-left text-[12px] font-medium transition hover:bg-[#EEF4FD] ${
+          className={`w-full rounded-lg px-1.5 py-0.5 text-left text-[12px] font-medium transition hover:bg-[#EEF4FD] ${
             falta ? "text-[#B91C1C] underline decoration-dotted" : "text-[#334155]"
           }`}
         >
@@ -1854,21 +1822,19 @@ function CeldaFluidaTH({
       );
     }
 
-    // Mes en reposo
     if (campo.tipo === "mes") {
       const mNom = MESES_NOMBRES[Number(valorCrudo) - 1] ?? "Elegir mes";
       return (
         <button
           type="button"
           onClick={onActivar}
-          className="w-full rounded-lg px-2 py-1 text-left text-[12.5px] font-medium text-[#0E245E] transition hover:bg-[#EEF4FD]"
+          className="w-full rounded-lg px-1.5 py-0.5 text-left text-[12.5px] font-medium text-[#0E245E] transition hover:bg-[#EEF4FD]"
         >
           {mNom}
         </button>
       );
     }
 
-    // Fecha en reposo (formato suave "16 oct 2026" sin ícono de calendario fijo)
     if (campo.tipo === "fecha") {
       const edad = campo.col === "fecha_nacimiento" ? edadDesdeIso(valorCrudo) : null;
       const faltaIngreso =
@@ -1877,7 +1843,7 @@ function CeldaFluidaTH({
         <button
           type="button"
           onClick={onActivar}
-          className={`w-full rounded-lg px-2 py-1 text-left text-[12.5px] tabular-nums transition hover:bg-[#EEF4FD] ${
+          className={`w-full rounded-lg px-1.5 py-0.5 text-left text-[12.5px] tabular-nums transition hover:bg-[#EEF4FD] ${
             faltaIngreso
               ? "font-semibold text-[#B91C1C] underline decoration-dotted"
               : valorCrudo
@@ -1893,14 +1859,13 @@ function CeldaFluidaTH({
       );
     }
 
-    // Pastillas suaves para Contrato, Sede, Motivo, Estado
     const estiloPill = estiloPastillaValor(campo.col, valorCrudo);
     if (estiloPill && valorCrudo) {
       return (
         <button
           type="button"
           onClick={onActivar}
-          className="w-full rounded-lg px-1.5 py-0.5 text-left transition hover:bg-[#EEF4FD]"
+          className="w-full rounded-lg px-1 py-0.5 text-left transition hover:bg-[#EEF4FD]"
         >
           <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold ${estiloPill}`}>
             {String(valorCrudo)}
@@ -1909,7 +1874,6 @@ function CeldaFluidaTH({
       );
     }
 
-    // Dinero y texto limpio en reposo
     const faltaSalario =
       slugTabla === "empleados" &&
       campo.col === "salario" &&
@@ -1920,7 +1884,7 @@ function CeldaFluidaTH({
       <button
         type="button"
         onClick={onActivar}
-        className={`w-full rounded-lg px-2 py-1 transition hover:bg-[#EEF4FD] ${
+        className={`w-full rounded-lg px-1.5 py-0.5 transition hover:bg-[#EEF4FD] ${
           campo.tipo === "dinero" ? "text-right font-semibold tabular-nums" : "text-left"
         } ${
           faltaSalario
@@ -1938,8 +1902,7 @@ function CeldaFluidaTH({
     );
   }
 
-  // ================= MODO EDICIÓN ACTIVO (SOLO EN LA CELDA CLICADA) =================
-
+  // EDICIÓN EN SITIO
   const inputActivoCls =
     "w-full rounded-lg border border-[#1D58D8] bg-white px-2 py-1 text-[12.5px] text-[#0E245E] shadow-sm outline-none ring-2 ring-[#DBEAFE]";
 
@@ -2140,7 +2103,7 @@ function CeldaFluidaTH({
 }
 
 /* =====================================================================
-   FICHA LATERAL DESLIZABLE A LA DERECHA (SIN CORTAR LA PANTALLA)
+   FICHA LATERAL DESLIZABLE A LA DERECHA
    ===================================================================== */
 
 function FichaLateralTH({
@@ -2258,9 +2221,8 @@ function FichaLateralTH({
     (Number(limpiarDineroTH(datos.auxilio_vivienda).valor) || 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/20 backdrop-blur-[1px]">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/25 backdrop-blur-[1px]">
       <div className="flex h-full w-full max-w-xl flex-col border-l border-[#DCE8FA] bg-white shadow-[-12px_0_40px_rgba(14,36,94,0.12)]">
-        {/* Cabecera fija con navegación Anterior / Siguiente */}
         <div className="flex items-center justify-between gap-3 border-b border-[#EEF3FB] px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <div
@@ -2318,7 +2280,6 @@ function FichaLateralTH({
           </div>
         </div>
 
-        {/* Contenido desplazable limpio */}
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {tabla.usaAutocompletarEmpleado && (
             <div className="rounded-xl border border-[#BFDBFE] bg-[#F8FBFF] p-3">
@@ -2355,16 +2316,16 @@ function FichaLateralTH({
           )}
 
           {tabla.slug === "empleados" && (
-            <div className="flex flex-wrap gap-1 rounded-xl bg-[#F8FAFC] p-1">
+            <div className="flex flex-wrap gap-1.5">
               {VISTAS_EMPLEADOS.map((v) => (
                 <button
                   key={v.id}
                   type="button"
                   onClick={() => setPasoEmp(v.id)}
-                  className={`rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition ${
+                  className={`rounded-lg px-2.5 py-1.5 text-[11.5px] font-semibold transition ${
                     pasoEmp === v.id
-                      ? "bg-white text-[#0E245E] shadow-sm ring-1 ring-[#DCE8FA]"
-                      : "text-[#64748B] hover:text-[#0E245E]"
+                      ? "bg-[#0E245E] text-white"
+                      : "border border-[#DCE8FA] bg-white text-[#47597A]"
                   }`}
                 >
                   {v.etiqueta}
@@ -2563,7 +2524,6 @@ function FichaLateralTH({
           )}
         </div>
 
-        {/* Pie fijo de guardado */}
         <div className="flex items-center justify-end gap-2 border-t border-[#EEF3FB] bg-[#FAFBFD] px-5 py-3.5">
           <button
             type="button"
