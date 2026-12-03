@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
-  ArrowUpDown,
   BarChart3,
   Calendar,
   Check,
@@ -59,6 +58,26 @@ type PestanaActiva =
   | "desempeno"
   | "areas";
 
+type DescriptorColumnaFiltro = {
+  col: string;
+  etiqueta: string;
+  tipo: Campo["tipo"];
+};
+
+type ValorColumnaResuelto = {
+  clave: string;
+  etiqueta: string;
+  isoFecha?: string;
+  ordenNum?: number;
+};
+
+type FiltroColumnaEstado = {
+  claves?: string[];
+  periodosFecha?: string[];
+  desde?: string;
+  hasta?: string;
+};
+
 const ORDEN_PESTANAS: { id: PestanaActiva; etiqueta: string }[] = [
   { id: "empleados", etiqueta: "Personal" },
   { id: "cumpleanos", etiqueta: "Cumpleaños" },
@@ -87,6 +106,23 @@ const MESES_CORTOS = [
   "nov",
   "dic",
 ];
+
+function IconoEmbudo({ activo, className = "h-3 w-3" }: { activo?: boolean; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill={activo ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth={activo ? 2 : 1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+    </svg>
+  );
+}
 
 function sinAcentos(s: unknown): string {
   return String(s ?? "")
@@ -188,6 +224,168 @@ function metaColDeCurso(col: string): "bls_modo" | "violencia_modo" | "poliza_mo
   if (col === "vence_bls") return "bls_modo";
   if (col === "vence_violencia") return "violencia_modo";
   return "poliza_modo";
+}
+
+function esFiltroColumnaActivo(f?: FiltroColumnaEstado): boolean {
+  if (!f) return false;
+  return Boolean(
+    f.claves !== undefined ||
+      f.periodosFecha !== undefined ||
+      Boolean(f.desde) ||
+      Boolean(f.hasta),
+  );
+}
+
+function resolverValorColumna(
+  fila: Fila,
+  desc: DescriptorColumnaFiltro,
+  nombreArea: (id: unknown) => string,
+): ValorColumnaResuelto {
+  if (desc.col === "__total_salario__") {
+    const total = (Number(fila.salario) || 0) + (Number(fila.auxilio_vivienda) || 0);
+    if (total > 0) return { clave: String(total), etiqueta: fmtDinero(total), ordenNum: total };
+    return { clave: "__VACIO__", etiqueta: "(Sin valor)" };
+  }
+
+  if (desc.tipo === "area") {
+    const nom = nombreArea(fila[desc.col]);
+    if (nom) return { clave: sinAcentos(nom), etiqueta: nom };
+    return { clave: "__VACIO__", etiqueta: "(Sin área)" };
+  }
+
+  if (desc.tipo === "siNo") {
+    if (fila[desc.col] === true) return { clave: "si", etiqueta: "Sí", ordenNum: 1 };
+    if (fila[desc.col] === false) return { clave: "no", etiqueta: "No", ordenNum: 2 };
+    return { clave: "__VACIO__", etiqueta: "(Vacíos)", ordenNum: 3 };
+  }
+
+  if (desc.tipo === "mes") {
+    const mNum = Number(fila[desc.col]);
+    const mNom = MESES_NOMBRES[mNum - 1];
+    if (mNom) return { clave: String(mNum), etiqueta: mNom, ordenNum: mNum };
+    return { clave: "__VACIO__", etiqueta: "(Sin mes)", ordenNum: 99 };
+  }
+
+  if (desc.tipo === "cursoFecha") {
+    const metaCol = metaColDeCurso(desc.col);
+    const modo = String(fila[metaCol] ?? "");
+    if (modo === "NO_APLICA") return { clave: "__NO_APLICA__", etiqueta: "No aplica" };
+    if (modo === "NO_VENCE") return { clave: "__NO_VENCE__", etiqueta: "No vence" };
+    const rawF = fila[desc.col] ? String(fila[desc.col]).slice(0, 10) : "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawF)) {
+      return { clave: rawF, etiqueta: fmtFechaHumana(rawF), isoFecha: rawF };
+    }
+    return { clave: "__VACIO__", etiqueta: "(Sin fecha)" };
+  }
+
+  if (desc.tipo === "fecha") {
+    const rawF = fila[desc.col] ? String(fila[desc.col]).slice(0, 10) : "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawF)) {
+      return { clave: rawF, etiqueta: fmtFechaHumana(rawF), isoFecha: rawF };
+    }
+    return { clave: "__VACIO__", etiqueta: "(Vacíos)" };
+  }
+
+  if (desc.tipo === "dinero") {
+    if (desc.col === "valor_plan") {
+      const vNum = Number(fila.valor_plan);
+      if (fila.valor_plan != null && fila.valor_plan !== "" && vNum > 0) {
+        return { clave: String(vNum), etiqueta: fmtDinero(vNum), ordenNum: vNum };
+      }
+      const nota = String(fila.nota_plan ?? "").trim();
+      if (nota) return { clave: sinAcentos(nota), etiqueta: nota };
+      if (fila.valor_plan === 0) return { clave: "0", etiqueta: "$ 0", ordenNum: 0 };
+      return { clave: "__VACIO__", etiqueta: "(Vacíos)" };
+    }
+    if (fila[desc.col] != null && fila[desc.col] !== "") {
+      const n = Number(fila[desc.col]);
+      if (Number.isFinite(n)) return { clave: String(n), etiqueta: fmtDinero(n), ordenNum: n };
+    }
+    return { clave: "__VACIO__", etiqueta: "(Vacíos)" };
+  }
+
+  if (desc.tipo === "numero") {
+    if (fila[desc.col] != null && fila[desc.col] !== "") {
+      const n = Number(fila[desc.col]);
+      if (Number.isFinite(n)) return { clave: String(n), etiqueta: String(n), ordenNum: n };
+    }
+    return { clave: "__VACIO__", etiqueta: "(Vacíos)" };
+  }
+
+  const txt = String(fila[desc.col] ?? "").trim();
+  if (txt) return { clave: sinAcentos(txt), etiqueta: txt };
+  return { clave: "__VACIO__", etiqueta: "(Vacíos)" };
+}
+
+function filaCumpleFiltroColumna(
+  fila: Fila,
+  desc: DescriptorColumnaFiltro,
+  filtro: FiltroColumnaEstado,
+  nombreArea: (id: unknown) => string,
+): boolean {
+  if (!esFiltroColumnaActivo(filtro)) return true;
+  const res = resolverValorColumna(fila, desc, nombreArea);
+  if (filtro.desde && (!res.isoFecha || res.isoFecha < filtro.desde)) return false;
+  if (filtro.hasta && (!res.isoFecha || res.isoFecha > filtro.hasta)) return false;
+  if (filtro.periodosFecha !== undefined) {
+    const pClave = res.isoFecha ? res.isoFecha.slice(0, 7) : res.clave;
+    if (!filtro.periodosFecha.includes(pClave)) return false;
+  }
+  if (filtro.claves !== undefined) {
+    if (!filtro.claves.includes(res.clave)) return false;
+  }
+  return true;
+}
+
+function etiquetaPeriodoClave(pClave: string): string {
+  if (pClave === "__VACIO__") return "Vacíos";
+  if (pClave === "__NO_APLICA__") return "No aplica";
+  if (pClave === "__NO_VENCE__") return "No vence";
+  const [y, m] = pClave.split("-");
+  const mIdx = Number(m) - 1;
+  if (y && mIdx >= 0 && mIdx <= 11) {
+    return `${MESES_NOMBRES[mIdx].slice(0, 3)} ${y}`;
+  }
+  return pClave;
+}
+
+function resumirFiltroColumna(
+  desc: DescriptorColumnaFiltro,
+  f: FiltroColumnaEstado,
+  filas: Fila[],
+  nombreArea: (id: unknown) => string,
+): string {
+  const partes: string[] = [];
+  if (f.desde && f.hasta) partes.push(`${fmtFechaHumana(f.desde)} – ${fmtFechaHumana(f.hasta)}`);
+  else if (f.desde) partes.push(`Desde ${fmtFechaHumana(f.desde)}`);
+  else if (f.hasta) partes.push(`Hasta ${fmtFechaHumana(f.hasta)}`);
+
+  if (f.periodosFecha !== undefined) {
+    if (f.periodosFecha.length === 0) partes.push("Ninguno");
+    else {
+      const noms = f.periodosFecha.slice(0, 2).map(etiquetaPeriodoClave);
+      const extra = f.periodosFecha.length > 2 ? ` (+${f.periodosFecha.length - 2})` : "";
+      partes.push(`${noms.join(", ")}${extra}`);
+    }
+  }
+
+  if (f.claves !== undefined) {
+    if (f.claves.length === 0) partes.push("Ninguno");
+    else {
+      const mapaEtiquetas = new Map<string, string>();
+      for (const fila of filas) {
+        const r = resolverValorColumna(fila, desc, nombreArea);
+        if (!mapaEtiquetas.has(r.clave)) mapaEtiquetas.set(r.clave, r.etiqueta);
+      }
+      const noms = f.claves
+        .slice(0, 2)
+        .map((k) => mapaEtiquetas.get(k) ?? (k === "__VACIO__" ? "Vacíos" : k));
+      const extra = f.claves.length > 2 ? ` (+${f.claves.length - 2})` : "";
+      partes.push(`${noms.join(", ")}${extra}`);
+    }
+  }
+
+  return partes.join(" · ") || "Activo";
 }
 
 function fechasClaveDeFila(slug: string, f: Fila): string[] {
@@ -304,6 +502,11 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
   const [filtroCat2, setFiltroCat2] = useState("");
   const [filtroCat3, setFiltroCat3] = useState("");
 
+  // Filtros tipo Excel por columna + menú abierto
+  const [filtrosColumna, setFiltrosColumna] = useState<Record<string, FiltroColumnaEstado>>({});
+  const [colFiltroAbierta, setColFiltroAbierta] = useState<string | null>(null);
+  const botonesHeaderRef = useRef<Record<string, HTMLButtonElement | null>>({});
+
   const [ordenCol, setOrdenCol] = useState<string>("");
   const [ordenAsc, setOrdenAsc] = useState<boolean>(true);
 
@@ -357,6 +560,8 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     setFiltroCat1("");
     setFiltroCat2("");
     setFiltroCat3("");
+    setFiltrosColumna({});
+    setColFiltroAbierta(null);
     if (slugTabla === "empleados") setFiltroEstadoEmp("activos");
   }, [slugTabla]);
 
@@ -398,6 +603,8 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     setFiltroCat1("");
     setFiltroCat2("");
     setFiltroCat3("");
+    setFiltrosColumna({});
+    setColFiltroAbierta(null);
     setOrdenCol("");
     setCeldaActiva(null);
     setFichaFila(null);
@@ -509,11 +716,25 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
   const mostrarColTotalSalario =
     slugTabla === "empleados" && (vistaEmp === "salario" || vistaEmp === "todo");
 
-  const visibles = useMemo(() => {
+  const mapaDescriptoresColumna = useMemo(() => {
+    const m = new Map<string, DescriptorColumnaFiltro>();
+    for (const c of tabla.campos) {
+      m.set(c.col, { col: c.col, etiqueta: c.etiqueta, tipo: c.tipo });
+    }
+    m.set("__total_salario__", {
+      col: "__total_salario__",
+      etiqueta: "Total salario",
+      tipo: "dinero",
+    });
+    return m;
+  }, [tabla.campos]);
+
+  // 1. Filtrado de barra superior (antes de filtros por columna)
+  const filasFiltradasBarra = useMemo(() => {
     const q = sinAcentos(busqueda);
     const qDigitos = busqueda.replace(/\D/g, "");
 
-    const filtradas = filas.filter((f) => {
+    return filas.filter((f) => {
       if (slugTabla === "empleados") {
         if (filtroEstadoEmp === "activos" && f.activo === false) return false;
         if (filtroEstadoEmp === "inactivos" && f.activo !== false) return false;
@@ -570,6 +791,40 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
 
       return Object.values(f).some((v) => v != null && sinAcentos(v).includes(q));
     });
+  }, [
+    filas,
+    busqueda,
+    slugTabla,
+    filtroEstadoEmp,
+    filtroCat1,
+    filtroCat2,
+    filtroCat3,
+    filtroAnio,
+    filtroMes,
+    fechaDesde,
+    fechaHasta,
+    nombreArea,
+  ]);
+
+  const entradasFiltrosColActivos = useMemo(
+    () =>
+      Object.entries(filtrosColumna).filter(
+        ([col, est]) => esFiltroColumnaActivo(est) && mapaDescriptoresColumna.has(col),
+      ),
+    [filtrosColumna, mapaDescriptoresColumna],
+  );
+
+  // 2. Filtrado por columnas estilo Excel + ordenamiento opcional
+  const visibles = useMemo(() => {
+    const filtradas =
+      entradasFiltrosColActivos.length === 0
+        ? filasFiltradasBarra
+        : filasFiltradasBarra.filter((f) =>
+            entradasFiltrosColActivos.every(([col, est]) => {
+              const desc = mapaDescriptoresColumna.get(col);
+              return desc ? filaCumpleFiltroColumna(f, desc, est, nombreArea) : true;
+            }),
+          );
 
     if (!ordenCol) return filtradas;
 
@@ -600,21 +855,26 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
       return String(va).localeCompare(String(vb), "es") * dir;
     });
   }, [
-    filas,
-    busqueda,
-    slugTabla,
-    filtroEstadoEmp,
-    filtroCat1,
-    filtroCat2,
-    filtroCat3,
-    filtroAnio,
-    filtroMes,
-    fechaDesde,
-    fechaHasta,
+    filasFiltradasBarra,
+    entradasFiltrosColActivos,
+    mapaDescriptoresColumna,
     ordenCol,
     ordenAsc,
     nombreArea,
   ]);
+
+  // Filas base para poblar las opciones del menú de la columna abierta (cascada tipo Excel)
+  const filasBaseMenuColumna = useMemo(() => {
+    if (!colFiltroAbierta) return [];
+    const otrosFiltros = entradasFiltrosColActivos.filter(([c]) => c !== colFiltroAbierta);
+    if (otrosFiltros.length === 0) return filasFiltradasBarra;
+    return filasFiltradasBarra.filter((f) =>
+      otrosFiltros.every(([col, est]) => {
+        const desc = mapaDescriptoresColumna.get(col);
+        return desc ? filaCumpleFiltroColumna(f, desc, est, nombreArea) : true;
+      }),
+    );
+  }, [colFiltroAbierta, entradasFiltrosColActivos, filasFiltradasBarra, mapaDescriptoresColumna, nombreArea]);
 
   const hayFiltroActivo = Boolean(
     busqueda ||
@@ -625,6 +885,7 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
       filtroCat1 ||
       filtroCat2 ||
       filtroCat3 ||
+      entradasFiltrosColActivos.length > 0 ||
       (slugTabla === "empleados" && filtroEstadoEmp !== "activos"),
   );
 
@@ -667,16 +928,20 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     return `${visibles.length} registros`;
   }, [slugTabla, visibles]);
 
-  function alternarOrden(col: string) {
-    if (ordenCol !== col) {
-      setOrdenCol(col);
-      setOrdenAsc(true);
-    } else if (ordenAsc) {
-      setOrdenAsc(false);
-    } else {
-      setOrdenCol("");
-    }
-  }
+  const actualizarFiltroColumna = useCallback(
+    (col: string, siguiente: FiltroColumnaEstado | null) => {
+      setFiltrosColumna((prev) => {
+        const copia = { ...prev };
+        if (!siguiente || !esFiltroColumnaActivo(siguiente)) {
+          delete copia[col];
+        } else {
+          copia[col] = siguiente;
+        }
+        return copia;
+      });
+    },
+    [],
+  );
 
   const guardarCambiosCelda = useCallback(
     async (idFila: number, cambios: Record<string, unknown>) => {
@@ -825,6 +1090,7 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     "rounded-lg border border-[#DCE8FA] bg-white px-2.5 py-1.5 text-[12.5px] text-[#47597A] outline-none transition hover:border-[#94A3B8] focus:border-[#1D58D8]";
 
   const totalPendientesRev = datosRev?.total ?? 0;
+  const descriptorAbierto = colFiltroAbierta ? mapaDescriptoresColumna.get(colFiltroAbierta) ?? null : null;
 
   return (
     <div className="h-full overflow-y-auto bg-[#F8FAFC] px-5 pb-20 pt-5 sm:px-6">
@@ -859,7 +1125,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
               </span>
             )}
 
-            {/* Botón compacto de pendientes (sin barra atravesada) */}
             {(totalPendientesRev > 0 || falloRev) && (
               <button
                 type="button"
@@ -932,7 +1197,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
           </div>
         </div>
 
-        {/* Panel de revisión SOLO cuando el usuario lo abre con clic */}
         {revisionAbierta && (
           <PanelRevisionTH
             datos={datosRev}
@@ -944,7 +1208,7 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
           />
         )}
 
-        {/* 2. PESTAÑAS LIMPIAS Y PROPORCIONADAS ESTILO CARTERA (CERO EMOJIS, NUNCA APLASTADAS) */}
+        {/* 2. PESTAÑAS LIMPIAS Y PROPORCIONADAS ESTILO CARTERA */}
         <div className="flex flex-wrap items-center gap-1.5">
           {ORDEN_PESTANAS.map((p) => {
             const activa = pestana === p.id;
@@ -1264,7 +1528,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
                 </>
               )}
 
-              {/* Buscador a la derecha como en Cartera */}
               <div className="relative ml-auto min-w-[240px]">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
                 <input
@@ -1361,6 +1624,52 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
               <span className="text-[12px] font-semibold text-[#47597A]">{resumenFiltroVivo}</span>
             </div>
 
+            {/* CHIPS VISIBLES DE COLUMNAS FILTRADAS */}
+            {entradasFiltrosColActivos.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#DBEAFE] bg-[#F8FBFF] px-3 py-2">
+                <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#1D4ED8]">
+                  <IconoEmbudo activo className="h-3 w-3" /> Columnas filtradas:
+                </span>
+                {entradasFiltrosColActivos.map(([col, est]) => {
+                  const desc = mapaDescriptoresColumna.get(col);
+                  if (!desc) return null;
+                  const resumenTxt = resumirFiltroColumna(desc, est, filas, nombreArea);
+                  return (
+                    <span
+                      key={col}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#93C5FD] bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#0E245E] shadow-sm"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setColFiltroAbierta((actual) => (actual === col ? null : col))}
+                        className="hover:text-[#1D58D8]"
+                      >
+                        <span className="text-[#64748B]">{desc.etiqueta}:</span> {resumenTxt}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => actualizarFiltroColumna(col, null)}
+                        title={`Quitar filtro de ${desc.etiqueta}`}
+                        className="ml-0.5 rounded-full p-0.5 text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#B91C1C]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFiltrosColumna({});
+                    setColFiltroAbierta(null);
+                  }}
+                  className="ml-auto text-[11.5px] font-semibold text-[#1D58D8] hover:underline"
+                >
+                  Limpiar filtros de columnas
+                </button>
+              </div>
+            )}
+
             {fallo && (
               <div className="mb-3 flex items-start gap-2 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#B91C1C]">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1375,51 +1684,87 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
                     <th className="w-10 py-2.5 pr-2 text-center">#</th>
                     {columnasVisibles.map((c) => {
                       const fijoIzq = slugTabla === "empleados" && c.col === "nombre_completo";
+                      const tieneFiltro = esFiltroColumnaActivo(filtrosColumna[c.col]);
+                      const menuAbierto = colFiltroAbierta === c.col;
                       const activaOrd = ordenCol === c.col;
                       return (
                         <th
                           key={c.col}
                           style={{ minWidth: c.anchoMin }}
-                          className={`py-2.5 pr-3 ${
+                          className={`py-2 pr-3 ${
                             fijoIzq ? "sticky left-0 z-20 bg-white" : ""
                           }`}
                         >
                           <button
+                            ref={(el) => {
+                              botonesHeaderRef.current[c.col] = el;
+                            }}
                             type="button"
-                            onClick={() => alternarOrden(c.col)}
-                            className="inline-flex items-center gap-1 uppercase tracking-[0.06em] text-[#64748B] transition hover:text-[#0E245E]"
+                            onClick={() =>
+                              setColFiltroAbierta((actual) => (actual === c.col ? null : c.col))
+                            }
+                            title={`Filtrar por ${c.etiqueta}`}
+                            className={`group/th inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 uppercase tracking-[0.06em] transition ${
+                              tieneFiltro
+                                ? "bg-[#EFF6FF] text-[#1D4ED8] ring-1 ring-[#93C5FD]"
+                                : menuAbierto
+                                ? "bg-[#F1F5F9] text-[#0E245E]"
+                                : "text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0E245E]"
+                            }`}
                           >
                             <span>{c.etiqueta}</span>
-                            {activaOrd ? (
-                              ordenAsc ? (
-                                <ArrowUp className="h-3 w-3 text-[#1D58D8]" />
+                            <IconoEmbudo
+                              activo={tieneFiltro}
+                              className={`h-3 w-3 shrink-0 transition ${
+                                tieneFiltro
+                                  ? "text-[#1D58D8]"
+                                  : menuAbierto
+                                  ? "text-[#0E245E]"
+                                  : "text-[#94A3B8] group-hover/th:text-[#1D58D8]"
+                              }`}
+                            />
+                            {activaOrd &&
+                              (ordenAsc ? (
+                                <ArrowUp className="h-2.5 w-2.5 text-[#1D58D8]" />
                               ) : (
-                                <ArrowDown className="h-3 w-3 text-[#1D58D8]" />
-                              )
-                            ) : (
-                              <ArrowUpDown className="h-3 w-3 opacity-35" />
-                            )}
+                                <ArrowDown className="h-2.5 w-2.5 text-[#1D58D8]" />
+                              ))}
                           </button>
                         </th>
                       );
                     })}
                     {mostrarColTotalSalario && (
-                      <th className="min-w-[140px] py-2.5 pr-3 text-right">
+                      <th className="min-w-[140px] py-2 pr-3 text-right">
                         <button
+                          ref={(el) => {
+                            botonesHeaderRef.current.__total_salario__ = el;
+                          }}
                           type="button"
-                          onClick={() => alternarOrden("__total_salario__")}
-                          className="inline-flex items-center gap-1 uppercase tracking-[0.06em] text-[#047857]"
+                          onClick={() =>
+                            setColFiltroAbierta((actual) =>
+                              actual === "__total_salario__" ? null : "__total_salario__",
+                            )
+                          }
+                          title="Filtrar por Total salario"
+                          className={`group/th inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 uppercase tracking-[0.06em] transition ${
+                            esFiltroColumnaActivo(filtrosColumna.__total_salario__)
+                              ? "bg-[#ECFDF5] text-[#047857] ring-1 ring-[#6EE7B7]"
+                              : colFiltroAbierta === "__total_salario__"
+                              ? "bg-[#F1F5F9] text-[#047857]"
+                              : "text-[#047857] hover:bg-[#ECFDF5]/60"
+                          }`}
                         >
                           <span>Total salario</span>
-                          {ordenCol === "__total_salario__" ? (
-                            ordenAsc ? (
-                              <ArrowUp className="h-3 w-3" />
+                          <IconoEmbudo
+                            activo={esFiltroColumnaActivo(filtrosColumna.__total_salario__)}
+                            className="h-3 w-3 shrink-0"
+                          />
+                          {ordenCol === "__total_salario__" &&
+                            (ordenAsc ? (
+                              <ArrowUp className="h-2.5 w-2.5" />
                             ) : (
-                              <ArrowDown className="h-3 w-3" />
-                            )
-                          ) : (
-                            <ArrowUpDown className="h-3 w-3 opacity-40" />
-                          )}
+                              <ArrowDown className="h-2.5 w-2.5" />
+                            ))}
                         </button>
                       </th>
                     )}
@@ -1506,6 +1851,31 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
           </div>
         )}
       </div>
+
+      {/* MENÚ DESPLEGABLE DE FILTRO POR COLUMNA ESTILO EXCEL */}
+      {descriptorAbierto && (
+        <MenuFiltroColumnaTH
+          descriptor={descriptorAbierto}
+          anclaEl={botonesHeaderRef.current[descriptorAbierto.col] ?? null}
+          filasBase={filasBaseMenuColumna}
+          todasFilas={filas}
+          nombreArea={nombreArea}
+          filtroActual={filtrosColumna[descriptorAbierto.col]}
+          ordenActivo={
+            ordenCol === descriptorAbierto.col ? (ordenAsc ? "asc" : "desc") : null
+          }
+          onCambiarOrden={(dir) => {
+            if (!dir) {
+              setOrdenCol("");
+            } else {
+              setOrdenCol(descriptorAbierto.col);
+              setOrdenAsc(dir === "asc");
+            }
+          }}
+          onCambiarFiltro={(nuevo) => actualizarFiltroColumna(descriptorAbierto.col, nuevo)}
+          onCerrar={() => setColFiltroAbierta(null)}
+        />
+      )}
 
       {/* FICHA LATERAL DESLIZABLE */}
       {fichaFila && (
@@ -1642,6 +2012,730 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
       </tr>
     );
   }
+}
+
+/* =====================================================================
+   MENÚ DESPLEGABLE DE FILTRO POR COLUMNA ESTILO EXCEL
+   ===================================================================== */
+
+function MenuFiltroColumnaTH({
+  descriptor,
+  anclaEl,
+  filasBase,
+  todasFilas,
+  nombreArea,
+  filtroActual,
+  ordenActivo,
+  onCambiarOrden,
+  onCambiarFiltro,
+  onCerrar,
+}: {
+  descriptor: DescriptorColumnaFiltro;
+  anclaEl: HTMLElement | null;
+  filasBase: Fila[];
+  todasFilas: Fila[];
+  nombreArea: (id: unknown) => string;
+  filtroActual?: FiltroColumnaEstado;
+  ordenActivo: "asc" | "desc" | null;
+  onCambiarOrden: (dir: "asc" | "desc" | null) => void;
+  onCambiarFiltro: (nuevo: FiltroColumnaEstado | null) => void;
+  onCerrar: () => void;
+}) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const [busquedaInterna, setBusquedaInterna] = useState("");
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 140, left: 120 });
+  const [aniosExpandidos, setAniosExpandidos] = useState<Set<string>>(new Set());
+
+  const esColFecha = descriptor.tipo === "fecha" || descriptor.tipo === "cursoFecha";
+
+  const recalcularPosicion = useCallback(() => {
+    if (!anclaEl) {
+      setPos({ top: 160, left: Math.max(16, Math.round(window.innerWidth / 2 - 155)) });
+      return;
+    }
+    const r = anclaEl.getBoundingClientRect();
+    const anchoMenu = 310;
+    const altoEstimado = esColFecha ? 430 : 380;
+    const left = Math.min(
+      Math.max(12, r.left),
+      Math.max(12, window.innerWidth - anchoMenu - 16),
+    );
+    const cabeAbajo = r.bottom + altoEstimado < window.innerHeight || r.top < altoEstimado;
+    const top = cabeAbajo ? r.bottom + 6 : Math.max(12, r.top - altoEstimado - 6);
+    setPos({ top, left });
+  }, [anclaEl, esColFecha]);
+
+  useEffect(() => {
+    setBusquedaInterna("");
+    recalcularPosicion();
+    window.addEventListener("resize", recalcularPosicion);
+    window.addEventListener("scroll", recalcularPosicion, true);
+    return () => {
+      window.removeEventListener("resize", recalcularPosicion);
+      window.removeEventListener("scroll", recalcularPosicion, true);
+    };
+  }, [descriptor.col, recalcularPosicion]);
+
+  useEffect(() => {
+    const alClicFuera = (ev: MouseEvent) => {
+      const target = ev.target as Node | null;
+      if (!target) return;
+      if (panelRef.current?.contains(target)) return;
+      if (anclaEl?.contains(target)) return;
+      onCerrar();
+    };
+    const alEscape = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") onCerrar();
+    };
+    document.addEventListener("mousedown", alClicFuera);
+    document.addEventListener("keydown", alEscape);
+    return () => {
+      document.removeEventListener("mousedown", alClicFuera);
+      document.removeEventListener("keydown", alEscape);
+    };
+  }, [anclaEl, onCerrar]);
+
+  // Opciones únicas reales para columnas normales
+  const opcionesValores = useMemo(() => {
+    const conteo = new Map<string, { clave: string; etiqueta: string; cantidad: number; ordenNum?: number }>();
+    for (const f of filasBase) {
+      const r = resolverValorColumna(f, descriptor, nombreArea);
+      const ex = conteo.get(r.clave);
+      if (ex) ex.cantidad += 1;
+      else conteo.set(r.clave, { clave: r.clave, etiqueta: r.etiqueta, cantidad: 1, ordenNum: r.ordenNum });
+    }
+    // Asegurar que valores seleccionados con 0 filas sigan visibles para poder desmarcarlos
+    if (filtroActual?.claves) {
+      for (const k of filtroActual.claves) {
+        if (!conteo.has(k)) {
+          let etq = k === "__VACIO__" ? "(Vacíos)" : k;
+          for (const f of todasFilas) {
+            const r = resolverValorColumna(f, descriptor, nombreArea);
+            if (r.clave === k) {
+              etq = r.etiqueta;
+              break;
+            }
+          }
+          conteo.set(k, { clave: k, etiqueta: etq, cantidad: 0 });
+        }
+      }
+    }
+    return Array.from(conteo.values()).sort((a, b) => {
+      if (a.clave === "__VACIO__") return 1;
+      if (b.clave === "__VACIO__") return -1;
+      if (a.ordenNum !== undefined && b.ordenNum !== undefined) return a.ordenNum - b.ordenNum;
+      return a.etiqueta.localeCompare(b.etiqueta, "es");
+    });
+  }, [filasBase, todasFilas, descriptor, nombreArea, filtroActual?.claves]);
+
+  // Árbol Año -> Mes para columnas de fecha
+  const datosArbolFecha = useMemo(() => {
+    if (!esColFecha) return { anios: [], especiales: [], todosPeriodos: [] as string[] };
+    const porAnio = new Map<string, Map<number, number>>();
+    const especialesMap = new Map<string, { clave: string; etiqueta: string; cantidad: number }>();
+
+    for (const f of filasBase) {
+      const r = resolverValorColumna(f, descriptor, nombreArea);
+      if (r.isoFecha) {
+        const y = r.isoFecha.slice(0, 4);
+        const m = Number(r.isoFecha.slice(5, 7));
+        if (!porAnio.has(y)) porAnio.set(y, new Map());
+        const mMap = porAnio.get(y)!;
+        mMap.set(m, (mMap.get(m) ?? 0) + 1);
+      } else {
+        const ex = especialesMap.get(r.clave);
+        if (ex) ex.cantidad += 1;
+        else especialesMap.set(r.clave, { clave: r.clave, etiqueta: r.etiqueta, cantidad: 1 });
+      }
+    }
+
+    if (filtroActual?.periodosFecha) {
+      for (const p of filtroActual.periodosFecha) {
+        if (/^\d{4}-\d{2}$/.test(p)) {
+          const [y, ms] = p.split("-");
+          const m = Number(ms);
+          if (!porAnio.has(y)) porAnio.set(y, new Map());
+          if (!porAnio.get(y)!.has(m)) porAnio.get(y)!.set(m, 0);
+        } else if (!especialesMap.has(p)) {
+          especialesMap.set(p, { clave: p, etiqueta: etiquetaPeriodoClave(p), cantidad: 0 });
+        }
+      }
+    }
+
+    const anios = Array.from(porAnio.entries())
+      .sort((a, b) => Number(b[0]) - Number(a[0]))
+      .map(([anio, mesesMap]) => {
+        const meses = Array.from(mesesMap.entries())
+          .sort((a, b) => a[0] - b[0])
+          .map(([mesNum, cantidad]) => ({
+            clave: `${anio}-${String(mesNum).padStart(2, "0")}`,
+            mesNum,
+            etiqueta: MESES_NOMBRES[mesNum - 1] ?? String(mesNum),
+            cantidad,
+          }));
+        const total = meses.reduce((acc, x) => acc + x.cantidad, 0);
+        return { anio, total, meses };
+      });
+
+    const especiales = Array.from(especialesMap.values());
+    const todosPeriodos = [
+      ...anios.flatMap((a) => a.meses.map((m) => m.clave)),
+      ...especiales.map((e) => e.clave),
+    ];
+
+    return { anios, especiales, todosPeriodos };
+  }, [esColFecha, filasBase, descriptor, nombreArea, filtroActual?.periodosFecha]);
+
+  // Expandir por defecto el año más reciente (o todos si hay <= 2 años)
+  useEffect(() => {
+    if (!esColFecha || datosArbolFecha.anios.length === 0) return;
+    if (datosArbolFecha.anios.length <= 2) {
+      setAniosExpandidos(new Set(datosArbolFecha.anios.map((a) => a.anio)));
+    } else {
+      setAniosExpandidos(new Set([datosArbolFecha.anios[0].anio]));
+    }
+  }, [esColFecha, descriptor.col, datosArbolFecha.anios.length]);
+
+  const qNorm = sinAcentos(busquedaInterna);
+
+  const opcionesVisibles = useMemo(() => {
+    if (!qNorm) return opcionesValores;
+    return opcionesValores.filter((o) => sinAcentos(o.etiqueta).includes(qNorm));
+  }, [opcionesValores, qNorm]);
+
+  const aniosFechaVisibles = useMemo(() => {
+    if (!qNorm) return datosArbolFecha.anios;
+    return datosArbolFecha.anios
+      .map((a) => {
+        if (a.anio.includes(qNorm)) return a;
+        const mesesFilt = a.meses.filter((m) =>
+          sinAcentos(`${m.etiqueta} ${a.anio}`).includes(qNorm),
+        );
+        if (mesesFilt.length === 0) return null;
+        return {
+          ...a,
+          meses: mesesFilt,
+          total: mesesFilt.reduce((s, x) => s + x.cantidad, 0),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }, [datosArbolFecha.anios, qNorm]);
+
+  const especialesFechaVisibles = useMemo(() => {
+    if (!qNorm) return datosArbolFecha.especiales;
+    return datosArbolFecha.especiales.filter((e) => sinAcentos(e.etiqueta).includes(qNorm));
+  }, [datosArbolFecha.especiales, qNorm]);
+
+  // Helpers selección columna normal
+  const todasClavesDisponibles = useMemo(
+    () => opcionesValores.map((o) => o.clave),
+    [opcionesValores],
+  );
+  const setClavesActivas = useMemo(
+    () =>
+      new Set<string>(
+        filtroActual?.claves !== undefined ? filtroActual.claves : todasClavesDisponibles,
+      ),
+    [filtroActual?.claves, todasClavesDisponibles],
+  );
+
+  const alternarClaveValor = (clave: string) => {
+    const nuevoSet = new Set(setClavesActivas);
+    if (nuevoSet.has(clave)) nuevoSet.delete(clave);
+    else nuevoSet.add(clave);
+
+    const siguienteClaves =
+      nuevoSet.size === todasClavesDisponibles.length &&
+      todasClavesDisponibles.every((k) => nuevoSet.has(k))
+        ? undefined
+        : Array.from(nuevoSet);
+
+    onCambiarFiltro({
+      ...filtroActual,
+      claves: siguienteClaves,
+    });
+  };
+
+  const seleccionarSoloClave = (clave: string) => {
+    onCambiarFiltro({
+      ...filtroActual,
+      claves: [clave],
+    });
+  };
+
+  const aplicarResultadosBuscados = () => {
+    if (esColFecha) {
+      const periodosBuscados = [
+        ...aniosFechaVisibles.flatMap((a) => a.meses.map((m) => m.clave)),
+        ...especialesFechaVisibles.map((e) => e.clave),
+      ];
+      onCambiarFiltro({
+        ...filtroActual,
+        periodosFecha: periodosBuscados,
+      });
+      return;
+    }
+    onCambiarFiltro({
+      ...filtroActual,
+      claves: opcionesVisibles.map((o) => o.clave),
+    });
+  };
+
+  // Helpers selección columna fecha (periodos YYYY-MM)
+  const setPeriodosActivos = useMemo(
+    () =>
+      new Set<string>(
+        filtroActual?.periodosFecha !== undefined
+          ? filtroActual.periodosFecha
+          : datosArbolFecha.todosPeriodos,
+      ),
+    [filtroActual?.periodosFecha, datosArbolFecha.todosPeriodos],
+  );
+
+  const guardarSetPeriodos = (nuevoSet: Set<string>) => {
+    const todos = datosArbolFecha.todosPeriodos;
+    const siguiente =
+      nuevoSet.size === todos.length && todos.every((p) => nuevoSet.has(p))
+        ? undefined
+        : Array.from(nuevoSet);
+    onCambiarFiltro({
+      ...filtroActual,
+      periodosFecha: siguiente,
+    });
+  };
+
+  const alternarPeriodo = (pClave: string) => {
+    const nuevo = new Set(setPeriodosActivos);
+    if (nuevo.has(pClave)) nuevo.delete(pClave);
+    else nuevo.add(pClave);
+    guardarSetPeriodos(nuevo);
+  };
+
+  const alternarAnioCompleto = (clavesMeses: string[]) => {
+    const todosMarcados = clavesMeses.every((k) => setPeriodosActivos.has(k));
+    const nuevo = new Set(setPeriodosActivos);
+    for (const k of clavesMeses) {
+      if (todosMarcados) nuevo.delete(k);
+      else nuevo.add(k);
+    }
+    guardarSetPeriodos(nuevo);
+  };
+
+  const todosVisiblesMarcados = esColFecha
+    ? [
+        ...aniosFechaVisibles.flatMap((a) => a.meses.map((m) => m.clave)),
+        ...especialesFechaVisibles.map((e) => e.clave),
+      ].every((p) => setPeriodosActivos.has(p))
+    : opcionesVisibles.length > 0 && opcionesVisibles.every((o) => setClavesActivas.has(o.clave));
+
+  const alternarSeleccionarTodoVisible = () => {
+    if (esColFecha) {
+      const visiblesP = [
+        ...aniosFechaVisibles.flatMap((a) => a.meses.map((m) => m.clave)),
+        ...especialesFechaVisibles.map((e) => e.clave),
+      ];
+      const nuevo = new Set(setPeriodosActivos);
+      if (todosVisiblesMarcados) {
+        for (const p of visiblesP) nuevo.delete(p);
+      } else {
+        for (const p of visiblesP) nuevo.add(p);
+      }
+      guardarSetPeriodos(nuevo);
+      return;
+    }
+
+    const nuevo = new Set(setClavesActivas);
+    if (todosVisiblesMarcados) {
+      for (const o of opcionesVisibles) nuevo.delete(o.clave);
+    } else {
+      for (const o of opcionesVisibles) nuevo.add(o.clave);
+    }
+    const siguiente =
+      nuevo.size === todasClavesDisponibles.length &&
+      todasClavesDisponibles.every((k) => nuevo.has(k))
+        ? undefined
+        : Array.from(nuevo);
+    onCambiarFiltro({ ...filtroActual, claves: siguiente });
+  };
+
+  const tieneFiltroEstaCol = esFiltroColumnaActivo(filtroActual);
+
+  return (
+    <div
+      ref={panelRef}
+      style={{ top: pos.top, left: pos.left }}
+      className="fixed z-[70] w-[310px] rounded-xl border border-[#DCE8FA] bg-white shadow-[0_14px_38px_rgba(14,36,94,0.16)]"
+    >
+      {/* Cabecera */}
+      <div className="flex items-center justify-between border-b border-[#EEF3FB] px-3.5 py-2.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <IconoEmbudo activo={tieneFiltroEstaCol} className="h-3.5 w-3.5 shrink-0 text-[#1D58D8]" />
+          <span className="truncate text-[12.5px] font-bold text-[#0E245E]">
+            {descriptor.etiqueta}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onCerrar}
+          className="rounded-md p-1 text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#334155]"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* Ordenamiento secundario opcional */}
+      <div className="flex items-center gap-1.5 border-b border-[#EEF3FB] bg-[#F8FAFC] px-3 py-1.5">
+        <button
+          type="button"
+          onClick={() => onCambiarOrden(ordenActivo === "asc" ? null : "asc")}
+          className={`inline-flex flex-1 items-center justify-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+            ordenActivo === "asc"
+              ? "border-[#93C5FD] bg-[#EFF6FF] text-[#1D4ED8]"
+              : "border-[#E2E8F0] bg-white text-[#47597A] hover:border-[#CBD5E1]"
+          }`}
+        >
+          <ArrowUp className="h-3 w-3" />
+          {descriptor.tipo === "dinero" || descriptor.tipo === "numero" ? "Menor a mayor" : "A → Z"}
+        </button>
+        <button
+          type="button"
+          onClick={() => onCambiarOrden(ordenActivo === "desc" ? null : "desc")}
+          className={`inline-flex flex-1 items-center justify-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+            ordenActivo === "desc"
+              ? "border-[#93C5FD] bg-[#EFF6FF] text-[#1D4ED8]"
+              : "border-[#E2E8F0] bg-white text-[#47597A] hover:border-[#CBD5E1]"
+          }`}
+        >
+          <ArrowDown className="h-3 w-3" />
+          {descriptor.tipo === "dinero" || descriptor.tipo === "numero" ? "Mayor a menor" : "Z → A"}
+        </button>
+      </div>
+
+      {/* Rango Desde-Hasta en columnas de fecha */}
+      {esColFecha && (
+        <div className="grid grid-cols-2 gap-2 border-b border-[#EEF3FB] px-3 py-2.5">
+          <label className="block text-[11px] font-semibold text-[#64748B]">
+            Desde
+            <input
+              type="date"
+              value={filtroActual?.desde ?? ""}
+              onChange={(e) =>
+                onCambiarFiltro({
+                  ...filtroActual,
+                  desde: e.target.value || undefined,
+                })
+              }
+              className="mt-0.5 w-full rounded-lg border border-[#DCE8FA] px-2 py-1 text-[11.5px] font-normal text-[#0E245E] outline-none focus:border-[#1D58D8]"
+            />
+          </label>
+          <label className="block text-[11px] font-semibold text-[#64748B]">
+            Hasta
+            <input
+              type="date"
+              value={filtroActual?.hasta ?? ""}
+              onChange={(e) =>
+                onCambiarFiltro({
+                  ...filtroActual,
+                  hasta: e.target.value || undefined,
+                })
+              }
+              className="mt-0.5 w-full rounded-lg border border-[#DCE8FA] px-2 py-1 text-[11.5px] font-normal text-[#0E245E] outline-none focus:border-[#1D58D8]"
+            />
+          </label>
+        </div>
+      )}
+
+      {/* Buscador interno */}
+      <div className="px-3 pt-2.5">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
+          <input
+            autoFocus
+            value={busquedaInterna}
+            onChange={(e) => setBusquedaInterna(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && qNorm) {
+                e.preventDefault();
+                aplicarResultadosBuscados();
+              }
+            }}
+            placeholder={
+              esColFecha
+                ? "Buscar año o mes (ej: oct 2026)…"
+                : `Buscar en ${descriptor.etiqueta.toLowerCase()}…`
+            }
+            className="w-full rounded-lg border border-[#DCE8FA] py-1.5 pl-8 pr-7 text-[12px] text-[#0E245E] outline-none focus:border-[#1D58D8]"
+          />
+          {busquedaInterna && (
+            <button
+              type="button"
+              onClick={() => setBusquedaInterna("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#47597A]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+
+        {qNorm &&
+          ((!esColFecha && opcionesVisibles.length > 0) ||
+            (esColFecha &&
+              (aniosFechaVisibles.length > 0 || especialesFechaVisibles.length > 0))) && (
+            <button
+              type="button"
+              onClick={aplicarResultadosBuscados}
+              className="mt-1.5 w-full rounded-lg bg-[#EFF6FF] px-2.5 py-1 text-left text-[11.5px] font-semibold text-[#1D4ED8] transition hover:bg-[#DBEAFE]"
+            >
+              Filtrar solo estos resultados (Enter)
+            </button>
+          )}
+      </div>
+
+      {/* Casillas tipo Excel */}
+      <div className="px-3 py-2">
+        <label className="mb-1 flex cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-[12px] font-semibold text-[#0E245E] hover:bg-[#F8FAFC]">
+          <span className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={todosVisiblesMarcados}
+              onChange={alternarSeleccionarTodoVisible}
+              className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#1D58D8]"
+            />
+            <span>{qNorm ? "Seleccionar resultados" : "(Seleccionar todo)"}</span>
+          </span>
+          <span className="text-[11px] font-normal text-[#94A3B8]">
+            {esColFecha ? datosArbolFecha.todosPeriodos.length : opcionesValores.length}
+          </span>
+        </label>
+
+        <div className="max-h-[210px] space-y-0.5 overflow-y-auto pr-0.5">
+          {esColFecha ? (
+            <>
+              {aniosFechaVisibles.map((grupoAnio) => {
+                const expandido = Boolean(qNorm) || aniosExpandidos.has(grupoAnio.anio);
+                const clavesMeses = grupoAnio.meses.map((m) => m.clave);
+                const marcados = clavesMeses.filter((k) => setPeriodosActivos.has(k)).length;
+                const todoAnio = marcados === clavesMeses.length && clavesMeses.length > 0;
+                const parcialAnio = marcados > 0 && marcados < clavesMeses.length;
+
+                return (
+                  <div key={grupoAnio.anio} className="rounded-lg">
+                    <div className="group/item flex items-center justify-between rounded-lg px-1.5 py-1 hover:bg-[#F8FAFC]">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAniosExpandidos((prev) => {
+                              const n = new Set(prev);
+                              if (n.has(grupoAnio.anio)) n.delete(grupoAnio.anio);
+                              else n.add(grupoAnio.anio);
+                              return n;
+                            })
+                          }
+                          className="rounded p-0.5 text-[#64748B] hover:bg-[#E2E8F0]"
+                        >
+                          {expandido ? (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <input
+                          type="checkbox"
+                          checked={todoAnio}
+                          ref={(el) => {
+                            if (el) el.indeterminate = parcialAnio;
+                          }}
+                          onChange={() => alternarAnioCompleto(clavesMeses)}
+                          className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#1D58D8]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => alternarAnioCompleto(clavesMeses)}
+                          className="text-[12px] font-bold text-[#0E245E]"
+                        >
+                          {grupoAnio.anio}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onCambiarFiltro({
+                              ...filtroActual,
+                              periodosFecha: clavesMeses,
+                            })
+                          }
+                          className="hidden rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1D58D8] hover:bg-[#EFF6FF] group-hover/item:inline-block"
+                        >
+                          Solo
+                        </button>
+                        <span className="text-[11px] tabular-nums text-[#94A3B8]">
+                          {grupoAnio.total}
+                        </span>
+                      </div>
+                    </div>
+
+                    {expandido && (
+                      <div className="ml-6 space-y-0.5 border-l border-[#E2EBF8] pl-2">
+                        {grupoAnio.meses.map((m) => {
+                          const activoMes = setPeriodosActivos.has(m.clave);
+                          return (
+                            <div
+                              key={m.clave}
+                              className="group/mes flex items-center justify-between rounded-md px-1.5 py-1 hover:bg-[#F8FAFC]"
+                            >
+                              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[12px] text-[#334155]">
+                                <input
+                                  type="checkbox"
+                                  checked={activoMes}
+                                  onChange={() => alternarPeriodo(m.clave)}
+                                  className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#1D58D8]"
+                                />
+                                <span className="truncate">{m.etiqueta}</span>
+                              </label>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onCambiarFiltro({
+                                      ...filtroActual,
+                                      periodosFecha: [m.clave],
+                                    })
+                                  }
+                                  className="hidden rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1D58D8] hover:bg-[#EFF6FF] group-hover/mes:inline-block"
+                                >
+                                  Solo
+                                </button>
+                                <span className="text-[11px] tabular-nums text-[#94A3B8]">
+                                  {m.cantidad}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {especialesFechaVisibles.map((esp) => {
+                const activoEsp = setPeriodosActivos.has(esp.clave);
+                return (
+                  <div
+                    key={esp.clave}
+                    className="group/esp flex items-center justify-between rounded-lg px-2 py-1 hover:bg-[#F8FAFC]"
+                  >
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[12px] italic text-[#47597A]">
+                      <input
+                        type="checkbox"
+                        checked={activoEsp}
+                        onChange={() => alternarPeriodo(esp.clave)}
+                        className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#1D58D8]"
+                      />
+                      <span className="truncate">{esp.etiqueta}</span>
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onCambiarFiltro({
+                            ...filtroActual,
+                            periodosFecha: [esp.clave],
+                          })
+                        }
+                        className="hidden rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1D58D8] hover:bg-[#EFF6FF] group-hover/esp:inline-block"
+                      >
+                        Solo
+                      </button>
+                      <span className="text-[11px] tabular-nums text-[#94A3B8]">
+                        {esp.cantidad}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {aniosFechaVisibles.length === 0 && especialesFechaVisibles.length === 0 && (
+                <p className="py-4 text-center text-[12px] text-[#94A3B8]">
+                  Sin coincidencias en fechas.
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              {opcionesVisibles.map((op) => {
+                const marcado = setClavesActivas.has(op.clave);
+                return (
+                  <div
+                    key={op.clave}
+                    className="group/op flex items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-[#F8FAFC]"
+                  >
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[12px] text-[#1E293B]">
+                      <input
+                        type="checkbox"
+                        checked={marcado}
+                        onChange={() => alternarClaveValor(op.clave)}
+                        className="h-3.5 w-3.5 shrink-0 rounded border-[#CBD5E1] accent-[#1D58D8]"
+                      />
+                      <span
+                        className={`truncate ${
+                          op.clave === "__VACIO__" ? "italic text-[#64748B]" : ""
+                        }`}
+                        title={op.etiqueta}
+                      >
+                        {op.etiqueta}
+                      </span>
+                    </label>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => seleccionarSoloClave(op.clave)}
+                        className="hidden rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1D58D8] hover:bg-[#EFF6FF] group-hover/op:inline-block"
+                      >
+                        Solo
+                      </button>
+                      <span className="text-[11px] tabular-nums text-[#94A3B8]">
+                        {op.cantidad}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {opcionesVisibles.length === 0 && (
+                <p className="py-4 text-center text-[12px] text-[#94A3B8]">
+                  Sin coincidencias para «{busquedaInterna}».
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Pie del menú */}
+      <div className="flex items-center justify-between border-t border-[#EEF3FB] bg-[#F8FAFC] px-3 py-2 rounded-b-xl">
+        <button
+          type="button"
+          disabled={!tieneFiltroEstaCol}
+          onClick={() => onCambiarFiltro(null)}
+          className="text-[11.5px] font-semibold text-[#B91C1C] hover:underline disabled:cursor-not-allowed disabled:text-[#CBD5E1] disabled:no-underline"
+        >
+          Limpiar filtro
+        </button>
+        <button
+          type="button"
+          onClick={onCerrar}
+          className="rounded-lg bg-[#0E245E] px-3.5 py-1 text-[12px] font-semibold text-white transition hover:bg-[#1A3478]"
+        >
+          Listo
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /* =====================================================================
@@ -2405,141 +3499,163 @@ function FichaLateralTH({
                   ) : c.tipo === "siNo" ? (
                     <div className="flex gap-2">
                       {[
-                        { k: true, lbl: "Sí" },
-                        { k: false, lbl: "No" },
-                      ].map((opt) => (
+                        { k: true, l: "Sí" },
+                        { k: false, l: "No" },
+                      ].map((op) => (
                         <button
-                          key={opt.lbl}
+                          key={op.l}
                           type="button"
-                          onClick={() => set(c.col, opt.k)}
-                          className={`flex-1 rounded-xl border py-1.5 text-[12.5px] font-bold transition ${
-                            val === opt.k
-                              ? opt.k
-                                ? "border-[#16A34A] bg-[#F0FDF4] text-[#15803D]"
-                                : "border-[#475569] bg-[#F1F5F9] text-[#334155]"
-                              : "border-[#E2E8F0] bg-white text-[#64748B]"
+                          onClick={() => set(c.col, op.k)}
+                          className={`flex-1 rounded-xl border py-2 text-[12.5px] font-semibold transition ${
+                            val === op.k
+                              ? "border-[#1D58D8] bg-[#EFF6FF] text-[#1D4ED8]"
+                              : "border-[#DCE8FA] bg-white text-[#64748B]"
                           }`}
                         >
-                          {opt.lbl}
+                          {op.l}
                         </button>
                       ))}
                     </div>
                   ) : c.tipo === "cursoFecha" && metaCursoCol ? (
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={modoCurso || "FECHA"}
-                        onChange={(e) => {
-                          const m = e.target.value;
-                          if (m === "NO_APLICA" || m === "NO_VENCE") {
-                            setDatos((prev) => ({ ...prev, [c.col]: null, [metaCursoCol]: m }));
-                          } else {
-                            setDatos((prev) => ({ ...prev, [metaCursoCol]: "" }));
-                          }
-                        }}
-                        className="rounded-xl border border-[#DCE8FA] px-2.5 py-2 text-[12.5px] font-semibold"
-                      >
-                        <option value="FECHA">Fecha</option>
-                        <option value="NO_APLICA">No aplica</option>
-                        <option value="NO_VENCE">No vence</option>
-                      </select>
+                    <div className="space-y-1.5">
+                      <div className="flex gap-1.5">
+                        {[
+                          { id: "", etq: "Tiene fecha" },
+                          { id: "NO_APLICA", etq: "No aplica" },
+                          { id: "NO_VENCE", etq: "No vence" },
+                        ].map((m) => {
+                          const activo = modoCurso === m.id;
+                          return (
+                            <button
+                              key={m.etq}
+                              type="button"
+                              onClick={() => {
+                                set(metaCursoCol, m.id);
+                                if (m.id) set(c.col, null);
+                              }}
+                              className={`flex-1 rounded-lg border py-1.5 text-[11.5px] font-semibold ${
+                                activo
+                                  ? "border-[#0E245E] bg-[#0E245E] text-white"
+                                  : "border-[#DCE8FA] bg-white text-[#47597A]"
+                              }`}
+                            >
+                              {m.etq}
+                            </button>
+                          );
+                        })}
+                      </div>
                       {!modoCurso && (
                         <input
                           type="date"
-                          value={String(val ?? "").slice(0, 10)}
+                          value={val ? String(val).slice(0, 10) : ""}
                           onChange={(e) => set(c.col, e.target.value)}
-                          className="flex-1 rounded-xl border border-[#DCE8FA] px-3 py-2 text-[13px] outline-none focus:border-[#1D58D8]"
+                          className="w-full rounded-xl border border-[#DCE8FA] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#1D58D8]"
                         />
                       )}
                     </div>
+                  ) : c.opciones ? (
+                    <>
+                      <input
+                        list={`dl-${c.col}`}
+                        value={String(val ?? "")}
+                        onChange={(e) => set(c.col, e.target.value)}
+                        placeholder="Elige o escribe…"
+                        className="w-full rounded-xl border border-[#DCE8FA] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#1D58D8]"
+                      />
+                      <datalist id={`dl-${c.col}`}>
+                        {c.opciones.map((o) => (
+                          <option key={o} value={o} />
+                        ))}
+                      </datalist>
+                    </>
+                  ) : c.tipo === "textarea" ? (
+                    <textarea
+                      rows={2}
+                      value={String(val ?? "")}
+                      onChange={(e) => set(c.col, e.target.value)}
+                      className="w-full rounded-xl border border-[#DCE8FA] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#1D58D8]"
+                    />
                   ) : c.tipo === "dinero" ? (
                     <input
                       type="text"
                       value={
-                        c.col === "valor_plan" && !val && datos.nota_plan
-                          ? String(datos.nota_plan)
+                        val === null || val === undefined || val === ""
+                          ? c.col === "valor_plan" && datos.nota_plan
+                            ? String(datos.nota_plan)
+                            : ""
                           : typeof val === "number"
                           ? fmtDinero(val)
-                          : formatearEntradaPesos(String(val ?? ""))
+                          : formatearEntradaPesos(String(val))
                       }
                       placeholder="$ 0"
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        if (
-                          c.col === "valor_plan" &&
-                          /[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(raw) &&
-                          !/\d/.test(raw)
-                        ) {
-                          setDatos((prev) => ({ ...prev, valor_plan: null, nota_plan: raw }));
-                        } else {
-                          const limpio = raw.replace(/\D/g, "");
-                          setDatos((prev) => ({
-                            ...prev,
-                            [c.col]: limpio ? Number(limpio) : null,
-                            ...(c.col === "valor_plan" ? { nota_plan: "" } : {}),
-                          }));
-                        }
-                      }}
-                      className="w-full rounded-xl border border-[#DCE8FA] px-3 py-2 text-[13px] font-semibold tabular-nums outline-none focus:border-[#1D58D8]"
+                      onChange={(e) => set(c.col, formatearEntradaPesos(e.target.value))}
+                      className="w-full rounded-xl border border-[#DCE8FA] bg-white px-3 py-2 text-right text-[13px] font-semibold tabular-nums text-[#0E245E] outline-none focus:border-[#1D58D8]"
                     />
                   ) : (
-                    <>
-                      <input
-                        list={c.opciones ? `dl-${c.col}` : undefined}
-                        type={c.tipo === "fecha" ? "date" : c.tipo === "numero" ? "number" : "text"}
-                        value={
-                          c.tipo === "fecha"
-                            ? String(val ?? "").slice(0, 10)
-                            : String(val ?? "")
-                        }
-                        onChange={(e) => set(c.col, e.target.value)}
-                        className="w-full rounded-xl border border-[#DCE8FA] px-3 py-2 text-[13px] outline-none focus:border-[#1D58D8]"
-                      />
-                      {c.opciones && (
-                        <datalist id={`dl-${c.col}`}>
-                          {c.opciones.map((op) => (
-                            <option key={op} value={op} />
-                          ))}
-                        </datalist>
-                      )}
-                    </>
-                  )}
-
-                  {c.ayuda && (
-                    <p className="mt-1 text-[11px] leading-snug text-[#94A3B8]">{c.ayuda}</p>
+                    <input
+                      type={c.tipo === "fecha" ? "date" : c.tipo === "numero" ? "number" : "text"}
+                      value={
+                        c.tipo === "fecha" && val
+                          ? String(val).slice(0, 10)
+                          : val === null || val === undefined
+                          ? ""
+                          : String(val)
+                      }
+                      onChange={(e) => set(c.col, e.target.value)}
+                      className="w-full rounded-xl border border-[#DCE8FA] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#1D58D8]"
+                    />
                   )}
                 </div>
               );
             })}
-          </div>
 
-          {tabla.slug === "empleados" && (pasoEmp === "salario" || pasoEmp === "todo") && (
-            <div className="flex items-center justify-between rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5">
-              <span className="text-[12.5px] font-semibold text-[#065F46]">
-                Total Salario Mensual:
-              </span>
-              <span className="text-[16px] font-extrabold tabular-nums text-[#047857]">
-                {fmtDinero(totalSalarioVivo) || "$ 0"}
-              </span>
-            </div>
-          )}
+            {tabla.slug === "empleados" && (pasoEmp === "salario" || pasoEmp === "todo") && (
+              <div className="flex items-center justify-between rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-2.5 sm:col-span-2">
+                <span className="text-[12px] font-bold text-[#15803D]">
+                  Total salario mensual (calculado)
+                </span>
+                <span className="text-[15px] font-extrabold tabular-nums text-[#15803D]">
+                  {fmtDinero(totalSalarioVivo) || "$ 0"}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-[#EEF3FB] bg-[#FAFBFD] px-5 py-3.5">
+        <div className="flex items-center justify-end gap-2 border-t border-[#EEF3FB] bg-[#F8FAFC] px-5 py-3.5">
           <button
             type="button"
             onClick={onCerrar}
-            className="rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+            className="rounded-xl border border-[#DCE8FA] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#47597A]"
           >
-            Cerrar
+            Cancelar
           </button>
           <button
             type="button"
             disabled={guardando}
-            onClick={() => onGuardar(datos)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D58D8] px-5 py-2 text-[12.5px] font-semibold text-white shadow-sm hover:bg-[#1747B0] disabled:opacity-60"
+            onClick={() => {
+              const payload: Fila = { ...datos };
+              for (const c of tabla.campos) {
+                if (c.tipo === "dinero" && payload[c.col] !== undefined) {
+                  if (c.col === "valor_plan") {
+                    const p = limpiarDineroTH(payload.valor_plan);
+                    if (p.textoExtra) {
+                      payload.valor_plan = null;
+                      payload.nota_plan = p.textoExtra;
+                    } else {
+                      payload.valor_plan = p.valor;
+                    }
+                  } else {
+                    payload[c.col] = limpiarDineroTH(payload[c.col]).valor;
+                  }
+                }
+              }
+              onGuardar(payload);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D58D8] px-5 py-2 text-[12.5px] font-semibold text-white hover:bg-[#1747B0] disabled:opacity-50"
           >
-            {guardando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-            {guardando ? "Guardando…" : "Guardar cambios"}
+            {guardando && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Guardar cambios
           </button>
         </div>
       </div>
