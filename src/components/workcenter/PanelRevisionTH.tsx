@@ -3,25 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronRight, Check, RefreshCw } from "lucide-react";
 
-/* ---------------------------------------------------------------------
-   DATOS POR REVISAR — LA FRANJA DE ARRIBA
-   Escrito el 08-11-2026.
-
-   No tiene boton de "marcar como visto" a proposito. Un aviso que se
-   apaga a mano termina apagado con el problema todavia ahi; eso es
-   justo lo que veniamos arreglando. Este sale de la base: se apaga
-   cuando el dato queda bien, no cuando alguien lo cierra.
-
-   Cada linea es clickeable y lleva a la tabla con el documento ya
-   escrito en el buscador, para no tener que ir a buscarlo a mano.
-   --------------------------------------------------------------------- */
-
-type Detalle = { texto: string; buscar?: string };
+type Detalle = { texto: string; buscar?: string; vista?: string };
 type Hallazgo = {
   id: string;
   titulo: string;
   gravedad: "alta" | "media" | "baja";
   tabla: string;
+  vista?: string;
   queHacer: string;
   detalles: Detalle[];
 };
@@ -43,9 +31,8 @@ export function PanelRevisionTH({
   recargar,
   onIr,
 }: {
-  /** Sube cada vez que se guarda algo, para volver a calcular. */
   recargar: number;
-  onIr: (tabla: string, buscar?: string) => void;
+  onIr: (tabla: string, buscar?: string, vista?: string) => void;
 }) {
   const [datos, setDatos] = useState<Respuesta | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
@@ -62,7 +49,6 @@ export function PanelRevisionTH({
       if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
       setDatos(j);
     } catch (e) {
-      // Un fallo no se pinta como "todo en orden".
       setFallo(e instanceof Error ? e.message : "No se pudo revisar la base.");
       setDatos(null);
     } finally {
@@ -70,7 +56,9 @@ export function PanelRevisionTH({
     }
   }, []);
 
-  useEffect(() => { traer(); }, [traer, recargar]);
+  useEffect(() => {
+    void traer();
+  }, [traer, recargar]);
 
   if (cargando && !datos) {
     return (
@@ -136,7 +124,7 @@ export function PanelRevisionTH({
             ]
               .filter(Boolean)
               .join(" · ")}
-            {" · se recalcula cada vez que abre esta pantalla"}
+            {" · clic en cualquiera para ir directo a corregirlo"}
           </p>
         </button>
         <button
@@ -201,26 +189,23 @@ export function PanelRevisionTH({
                       <p className="mb-2 text-[11.5px] leading-relaxed" style={{ color: c.texto }}>
                         {h.queHacer}
                       </p>
-                      <ul className="flex flex-col gap-0.5">
-                        {h.detalles.slice(0, 60).map((d, i) => (
+                      <ul className="flex max-h-60 flex-col gap-0.5 overflow-y-auto">
+                        {h.detalles.map((d, i) => (
                           <li key={i}>
                             <button
                               type="button"
-                              onClick={() => onIr(h.tabla, d.buscar)}
+                              onClick={() => {
+                                onIr(h.tabla, d.buscar, d.vista ?? h.vista);
+                                setAbierto(false);
+                              }}
                               className="w-full rounded px-1.5 py-1 text-left text-[12px] text-[#334155] transition hover:bg-white hover:text-[#0E245E]"
                             >
                               {d.texto}
-                              <span className="ml-1.5 text-[10.5px] text-[#94A3B8]">→ abrir</span>
+                              <span className="ml-1.5 text-[10.5px] font-semibold text-[#1D58D8]">→ ir al dato</span>
                             </button>
                           </li>
                         ))}
                       </ul>
-                      {h.detalles.length > 60 && (
-                        <p className="mt-1.5 px-1.5 text-[11px] italic text-[#64748B]">
-                          y {h.detalles.length - 60} más. Se muestran los primeros 60 para que la lista
-                          siga siendo legible.
-                        </p>
-                      )}
                     </div>
                   )}
                 </div>

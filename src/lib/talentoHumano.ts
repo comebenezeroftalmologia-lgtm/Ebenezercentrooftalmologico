@@ -1,27 +1,24 @@
 import { createServiceClient } from "@/lib/supabase/server";
 
 /* ---------------------------------------------------------------------
-   EL ARCHIVO DE TRABAJO DE TALENTO HUMANO
+   EL ARCHIVO Y LA BASE EN VIVO DE TALENTO HUMANO
 
-   Un solo Excel, guardado en un bucket PRIVADO de Supabase. El tablero se
-   alimenta de ahi: nadie tiene que arrastrarlo cada vez.
-
-   Nunca en el repositorio. El repositorio de la plataforma es publico y
-   este archivo trae nombres, salarios, incapacidades y evaluaciones.
+   El tablero de Analytics (/talento-humano) se alimenta ahora en tiempo
+   real desde las tablas de WorkCenter (/workcenter/talento-humano) y del
+   almacenamiento privado de Supabase (para Clima y Desempeño).
    --------------------------------------------------------------------- */
 
 export const BUCKET_TH = "talento-humano";
-
-/** Ruta fija: hay un solo archivo vigente y se reemplaza entero. */
 export const RUTA_TH = "base/talento-humano.xlsx";
+export const RUTA_EXTRA_TH = "base/talento-humano-extra.json";
 
 export const TIPOS_EXCEL = [
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", // .xlsx
-  "application/vnd.ms-excel.sheet.macroEnabled.12",                    // .xlsm
-  "application/vnd.ms-excel",                                          // .xls
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel.sheet.macroEnabled.12",
+  "application/vnd.ms-excel",
+  "text/csv",
 ];
 
-/** 25 MB: de sobra para una base de personal, y un techo por si acaso. */
 export const MAX_BYTES = 25 * 1024 * 1024;
 
 export type ArchivoTH = {
@@ -29,20 +26,28 @@ export type ArchivoTH = {
   bytes: number;
   subidoAt: string;
   subidoPor: string | null;
+  activosEnBase?: number;
 };
 
-/** Datos del archivo vigente, o null si todavia no se ha subido ninguno. */
 export async function infoArchivoTH(): Promise<ArchivoTH | null> {
   const admin = createServiceClient();
-  const { data } = await admin
-    .from("talento_humano_archivo")
-    .select("nombre_original, bytes, subido_at, subido_por")
-    .eq("id", true)
-    .maybeSingle();
-  if (!data) return null;
+  const [{ data }, { count }] = await Promise.all([
+    admin
+      .from("talento_humano_archivo")
+      .select("nombre_original, bytes, subido_at, subido_por")
+      .eq("id", true)
+      .maybeSingle(),
+    admin
+      .from("th_empleados")
+      .select("id", { count: "exact", head: true })
+      .neq("activo", false),
+  ]);
+
+  const activos = count ?? 0;
+  if (!data && activos === 0) return null;
 
   let subidoPor: string | null = null;
-  if (data.subido_por) {
+  if (data?.subido_por) {
     const { data: u } = await admin
       .from("app_users")
       .select("nombre_completo")
@@ -52,18 +57,28 @@ export async function infoArchivoTH(): Promise<ArchivoTH | null> {
   }
 
   return {
-    nombreOriginal: data.nombre_original,
-    bytes: Number(data.bytes) || 0,
-    subidoAt: data.subido_at,
+    nombreOriginal: activos > 0 ? "Conectado en vivo con WorkCenter" : data?.nombre_original ?? "Base TH",
+    bytes: Number(data?.bytes) || 0,
+    subidoAt: data?.subido_at ?? new Date().toISOString(),
     subidoPor,
+    activosEnBase: activos,
   };
 }
 
-/** "hace 3 días · 1,2 MB", para decirlo en pantalla sin que nadie calcule. */
 export function describirArchivo(a: ArchivoTH): string {
-  const mb = a.bytes / (1024 * 1024);
-  const tam = mb >= 1 ? `${mb.toFixed(1).replace(".", ",")} MB` : `${Math.round(a.bytes / 1024)} KB`;
   const d = new Date(a.subidoAt);
-  const fecha = d.toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" });
+  const fecha = d.toLocaleDateString("es-CO", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+  if (a.activosEnBase && a.activosEnBase > 0) {
+    return `Conectado en vivo con WorkCenter · ${a.activosEnBase} colaboradores activos · actualizado ${fecha}${
+      a.subidoPor ? ` por ${a.subidoPor}` : ""
+    }`;
+  }
+  const mb = a.bytes / (1024 * 1024);
+  const tam =
+    mb >= 1 ? `${mb.toFixed(1).replace(".", ",")} MB` : `${Math.round(a.bytes / 1024)} KB`;
   return `${a.nombreOriginal} · ${tam} · subido el ${fecha}${a.subidoPor ? ` por ${a.subidoPor}` : ""}`;
 }

@@ -1,69 +1,39 @@
 import { NextResponse } from "next/server";
 import { getCurrentAppUser, getMisModulos } from "@/lib/auth";
 import { createServiceClient } from "@/lib/supabase/server";
-
-/* ---------------------------------------------------------------------
-   DATOS POR REVISAR DE TALENTO HUMANO
-   Escrito el 08-11-2026.
-
-   POR QUE ESTO ES UNA CONSULTA Y NO UNA LISTA ESCRITA A MANO:
-
-   El 08-11-2026 se paso la base de TH del Excel a la plataforma y
-   quedaron datos sin resolver (fechas de ingreso vacias, cedulas con
-   dedos cambiados, cursos sin fecha). Eso se dejo en un archivo en el
-   computador del gerente. Nadie de TH lo veia, y peor: un archivo no
-   sabe cuando ya lo arreglaron, asi que miente a los dos dias.
-
-   Aqui no hay lista. Cada hallazgo se vuelve a calcular contra la base
-   cada vez que alguien abre la pantalla. Si arreglan la fecha de
-   ingreso, el hallazgo desaparece solo. Si manana meten un ausentismo
-   con una cedula que no existe, aparece solo. Nadie tiene que acordarse
-   de apagar nada.
-
-   LO QUE NO SE PUEDE PONER AQUI: lo que la base no delata. Ejemplo: dos
-   salarios donde el Excel traia un total que no cuadraba con sus propios
-   sumandos. Ya no se puede saber cual de los dos numeros estaba mal
-   porque el total no se guarda -- se calcula. Eso sigue siendo un aviso
-   escrito a mano, aparte.
-
-   Solo lee. No corrige nada: corregir es de quien sabe del tema.
-   --------------------------------------------------------------------- */
+import { leerExtraTH } from "@/lib/talentoHumanoExtraServer";
 
 export const dynamic = "force-dynamic";
 
-const HOY = new Date();
-const HOY_ISO = HOY.toISOString().slice(0, 10);
-
-type Detalle = { texto: string; buscar?: string };
+type Detalle = { texto: string; buscar?: string; vista?: string };
 type Hallazgo = {
   id: string;
   titulo: string;
   gravedad: "alta" | "media" | "baja";
   tabla: string;
+  vista?: string;
   queHacer: string;
   detalles: Detalle[];
 };
 
-/** Nombres comparables: sin acentos, sin dobles espacios, en mayuscula. */
 function norm(s: unknown): string {
   return String(s ?? "")
     .toUpperCase()
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-/** Solo los digitos: asi "1.047.424.192" y "1047424192" son el mismo. */
 function soloDigitos(s: unknown): string {
   return String(s ?? "").replace(/\D/g, "");
 }
 
-function dias(desde: unknown): number | null {
+function dias(desde: unknown, hoy: Date): number | null {
   if (!desde) return null;
   const d = new Date(String(desde).slice(0, 10) + "T12:00:00");
   if (Number.isNaN(d.getTime())) return null;
-  return Math.round((d.getTime() - HOY.getTime()) / 86_400_000);
+  return Math.round((d.getTime() - hoy.getTime()) / 86_400_000);
 }
 
 export async function GET() {
@@ -76,9 +46,11 @@ export async function GET() {
     }
   }
 
+  const hoy = new Date();
+  const hoyIso = hoy.toISOString().slice(0, 10);
   const admin = createServiceClient();
 
-  const [emp, ret, aus, inc, cur, cap, acc] = await Promise.all([
+  const [emp, ret, aus, inc, cur, cap, acc, extra] = await Promise.all([
     admin.from("th_empleados").select("nombre_completo, num_documento, fecha_ingreso, salario, area_id, activo"),
     admin.from("th_retiros").select("nombre_completo, num_documento, fecha_retiro"),
     admin.from("th_ausentismos").select("nombre_completo, num_documento, fecha_inicio, fecha_fin, numero_dias"),
@@ -86,10 +58,9 @@ export async function GET() {
     admin.from("th_cursos").select("nombre_completo, num_documento, vence_bls, vence_violencia, vence_poliza"),
     admin.from("th_capacitaciones").select("nombre, fecha_programada, fecha_ejecutada, se_realizo"),
     admin.from("th_accidentes").select("anio, mes"),
+    leerExtraTH(admin),
   ]);
 
-  // Si una consulta falla NO se devuelve "no hay nada por revisar": eso
-  // seria exactamente la mentira que esta pantalla existe para evitar.
   const roto = [emp, ret, aus, inc, cur, cap, acc].find((r) => r.error);
   if (roto?.error) {
     return NextResponse.json({ ok: false, error: roto.error.message }, { status: 500 });
@@ -108,14 +79,13 @@ export async function GET() {
     if (h.detalles.length) hallazgos.push(h);
   };
 
-  /* 1. Empleados activos sin fecha de ingreso -------------------------
-     Sin esa fecha no hay antiguedad ni liquidacion. */
   agregar({
     id: "sin-fecha-ingreso",
     titulo: "Empleados activos sin fecha de ingreso",
     gravedad: "alta",
     tabla: "empleados",
-    queHacer: "Sin esta fecha no se puede calcular antigüedad ni liquidación. Búsquela en el contrato.",
+    vista: "cargo",
+    queHacer: "Sin esta fecha no se puede calcular antigüedad ni liquidación. Selecciónela en Cargo y Sede.",
     detalles: empleados
       .filter((e) => e.activo !== false && !e.fecha_ingreso)
       .map((e) => ({
@@ -124,16 +94,19 @@ export async function GET() {
       })),
   });
 
-  /* 2. Empleados activos sin salario o sin area ----------------------- */
   agregar({
     id: "sin-salario",
     titulo: "Empleados activos sin salario",
     gravedad: "alta",
     tabla: "empleados",
-    queHacer: "La nómina mensual que ve el tablero no los está contando.",
+    vista: "salario",
+    queHacer: "La nómina mensual del tablero no los está contando. Diligéncielo en Salario y Banco.",
     detalles: empleados
       .filter((e) => e.activo !== false && (e.salario == null || Number(e.salario) <= 0))
-      .map((e) => ({ texto: `${e.nombre_completo} · ${e.num_documento}`, buscar: String(e.num_documento ?? "") })),
+      .map((e) => ({
+        texto: `${e.nombre_completo} · ${e.num_documento}`,
+        buscar: String(e.num_documento ?? ""),
+      })),
   });
 
   agregar({
@@ -141,16 +114,16 @@ export async function GET() {
     titulo: "Empleados activos sin área asignada",
     gravedad: "media",
     tabla: "empleados",
+    vista: "cargo",
     queHacer: "No aparecen en ningún corte por área del tablero.",
     detalles: empleados
       .filter((e) => e.activo !== false && e.area_id == null)
-      .map((e) => ({ texto: `${e.nombre_completo} · ${e.num_documento}`, buscar: String(e.num_documento ?? "") })),
+      .map((e) => ({
+        texto: `${e.nombre_completo} · ${e.num_documento}`,
+        buscar: String(e.num_documento ?? ""),
+      })),
   });
 
-  /* 3. El mismo nombre con dos cedulas distintas ----------------------
-     Esto es casi siempre dedos cambiados al digitar. Se mira en TODAS
-     las tablas juntas, porque el error suele estar en el ausentismo o
-     en el curso, no en la ficha del empleado. */
   const docsPorNombre = new Map<string, Map<string, Set<string>>>();
   const anotar = (nombre: unknown, doc: unknown, donde: string) => {
     const n = norm(nombre);
@@ -172,9 +145,10 @@ export async function GET() {
     if (m.size < 2) continue;
     const partes = [...m.entries()].map(([d, dondes]) => `${d} (${[...dondes].join(", ")})`);
     const ds = [...m.keys()];
-    // Si se diferencian en un solo digito es casi seguro un error de dedo.
     const parecidas = ds.some((a) =>
-      ds.some((b) => a !== b && a.length === b.length && [...a].filter((c, i) => c !== b[i]).length === 1),
+      ds.some(
+        (b) => a !== b && a.length === b.length && [...a].filter((c, i) => c !== b[i]).length === 1,
+      ),
     );
     choques.push({
       texto: `${nombre} aparece con ${m.size} documentos: ${partes.join(" · ")}${
@@ -188,20 +162,19 @@ export async function GET() {
     titulo: "Un mismo nombre con dos documentos distintos",
     gravedad: "alta",
     tabla: "empleados",
-    queHacer: "Una de las dos cédulas está mal digitada. Corrija la equivocada en la tabla donde esté.",
+    queHacer: "Una de las dos cédulas está mal digitada. Corrija la equivocada en la pestaña correspondiente.",
     detalles: choques,
   });
 
-  /* 4. Registros colgando de una cedula que no existe -----------------
-     Ojo: que no este en la planta activa NO es error -- puede haberse
-     retirado. Solo es error si tampoco esta en retiros: entonces esa
-     persona no existe en ninguna parte de la base. */
   const conocidos = new Set<string>();
   empleados.forEach((e) => conocidos.add(soloDigitos(e.num_documento)));
   retiros.forEach((r) => conocidos.add(soloDigitos(r.num_documento)));
 
   const huerfanos: Detalle[] = [];
-  const revisarHuerfanos = (filas: { nombre_completo?: unknown; num_documento?: unknown }[], donde: string) => {
+  const revisarHuerfanos = (
+    filas: { nombre_completo?: unknown; num_documento?: unknown }[],
+    donde: string,
+  ) => {
     for (const f of filas) {
       const d = soloDigitos(f.num_documento);
       if (!d || conocidos.has(d)) continue;
@@ -221,25 +194,29 @@ export async function GET() {
     detalles: huerfanos,
   });
 
-  /* 5. Cursos: vencidos y por vencer ---------------------------------- */
-  const CURSO: Record<string, string> = {
-    vence_bls: "BLS",
-    vence_violencia: "Violencia sexual",
-    vence_poliza: "Póliza",
-  };
+  // Cursos: respeta NO_APLICA y NO_VENCE para no marcar falsos pendientes
+  const CURSO: { col: string; metaKey: "bls" | "violencia" | "poliza"; nombre: string }[] = [
+    { col: "vence_bls", metaKey: "bls", nombre: "BLS" },
+    { col: "vence_violencia", metaKey: "violencia", nombre: "Violencia sexual" },
+    { col: "vence_poliza", metaKey: "poliza", nombre: "Póliza" },
+  ];
   const vencidos: Detalle[] = [];
   const porVencer: Detalle[] = [];
   const sinFecha: Detalle[] = [];
   for (const c of cursos) {
-    for (const col of Object.keys(CURSO)) {
-      const v = (c as Record<string, unknown>)[col];
-      const quien = `${c.nombre_completo} · ${CURSO[col]}`;
+    const doc = soloDigitos(c.num_documento);
+    const meta = extra.cursosMeta[doc];
+    for (const item of CURSO) {
+      const modoEspecial = meta?.[item.metaKey];
+      if (modoEspecial === "NO_APLICA" || modoEspecial === "NO_VENCE") continue;
+      const v = (c as Record<string, unknown>)[item.col];
+      const quien = `${c.nombre_completo} · ${item.nombre}`;
       const buscar = String(c.num_documento ?? "");
       if (!v) {
         sinFecha.push({ texto: quien, buscar });
         continue;
       }
-      const d = dias(v);
+      const d = dias(v, hoy);
       if (d === null) continue;
       if (d < 0) vencidos.push({ texto: `${quien} · venció hace ${-d} días`, buscar });
       else if (d <= 60) porVencer.push({ texto: `${quien} · faltan ${d} días`, buscar });
@@ -267,12 +244,10 @@ export async function GET() {
     gravedad: "baja",
     tabla: "cursos",
     queHacer:
-      "Búsquela en el certificado. Si ese curso de verdad no vence, déjela vacía: aquí seguirá apareciendo como pendiente, pero es la única forma de distinguir 'no se sabe' de 'no aplica'.",
+      "Ingrese la fecha del certificado o marque «No aplica» / «No vence» directamente en la celda.",
     detalles: sinFecha,
   });
 
-  /* 6. Ausentismos donde los dias no cuadran con las fechas -----------
-     No se corrige: a veces la EPS cuenta distinto. Se muestra. */
   const descuadrados: Detalle[] = [];
   for (const a of ausentismos) {
     const i = a.fecha_inicio ? new Date(String(a.fecha_inicio).slice(0, 10)) : null;
@@ -292,18 +267,16 @@ export async function GET() {
     titulo: "Ausentismos donde los días no cuadran con las fechas",
     gravedad: "media",
     tabla: "ausentismos",
-    queHacer:
-      "Puede estar bien: a veces la EPS cuenta distinto. Confirme y, si es así, déjelo como está — queda aquí a la vista.",
+    queHacer: "Verifique si la EPS contó distinto o ajuste la fecha/días.",
     detalles: descuadrados,
   });
 
-  /* 7. Incapacidades radicadas que nadie cerro ------------------------ */
   agregar({
     id: "incapacidades-sin-cerrar",
     titulo: "Incapacidades con valor pero sin fecha de pago",
     gravedad: "media",
     tabla: "incapacidades",
-    queHacer: "Verificar con la EPS si ya pagó. Es plata pendiente de cobro.",
+    queHacer: "Verificar con la EPS si ya pagó. Es cartera pendiente de cobro.",
     detalles: incapacidades
       .filter((i) => Number(i.valor) > 0 && !i.fecha_pago && norm(i.estado) !== "ANULADA")
       .map((i) => ({
@@ -312,18 +285,26 @@ export async function GET() {
       })),
   });
 
-  /* 8. Meses de accidentalidad sin registrar --------------------------
-     Un mes sin fila no es "cero accidentes": es un mes sin revisar. */
-  const anio = HOY.getFullYear();
+  const anio = hoy.getFullYear();
   const registrados = new Set(
     accidentes.filter((a) => Number(a.anio) === anio).map((a) => Number(a.mes)),
   );
   const MESES = [
-    "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
   ];
   const faltantes: Detalle[] = [];
-  for (let m = 1; m <= HOY.getMonth() + 1; m++) {
+  for (let m = 1; m <= hoy.getMonth() + 1; m++) {
     if (!registrados.has(m)) faltantes.push({ texto: `${MESES[m - 1]} de ${anio}` });
   }
   agregar({
@@ -332,22 +313,21 @@ export async function GET() {
     gravedad: "media",
     tabla: "accidentes",
     queHacer:
-      "Registre el mes incluso si no pasó nada, marcando «¿Hubo accidente?» en No. Un mes sin fila no es cero accidentes: es un mes sin revisar.",
+      "Use el botón rápido «Mes sin accidentes» si cerró en cero, o registre el evento ocurrido.",
     detalles: faltantes,
   });
 
-  /* 9. Capacitaciones que ya pasaron y nadie cerro -------------------- */
   agregar({
     id: "capacitaciones-sin-cerrar",
     titulo: "Capacitaciones cuya fecha ya pasó y no se cerraron",
     gravedad: "media",
     tabla: "capacitaciones",
-    queHacer: "Marque si se realizó (con fecha y asistentes) o si se reprogramó.",
+    queHacer: "Use «✓ Ejecutada» con un clic o actualice su reprogramación.",
     detalles: capacitaciones
       .filter(
         (c) =>
           c.fecha_programada &&
-          String(c.fecha_programada).slice(0, 10) < HOY_ISO &&
+          String(c.fecha_programada).slice(0, 10) < hoyIso &&
           !c.fecha_ejecutada &&
           c.se_realizo !== true,
       )

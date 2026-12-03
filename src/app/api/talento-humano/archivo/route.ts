@@ -1,25 +1,19 @@
 import { NextResponse } from "next/server";
 import { getCurrentAppUser, getMisModulos } from "@/lib/auth";
 import { createServiceClient } from "@/lib/supabase/server";
-import { BUCKET_TH, RUTA_TH, TIPOS_EXCEL, MAX_BYTES } from "@/lib/talentoHumano";
-
-/* ---------------------------------------------------------------------
-   EL ARCHIVO DE TRABAJO: ENTREGARLO Y REEMPLAZARLO.
-
-   GET  · lo descarga quien tenga el modulo 'talento_humano'.
-   POST · lo reemplaza SOLO un administrador.
-
-   Las dos cosas pasan por aqui a proposito. El bucket es privado: sin
-   sesion y sin permiso, Supabase no lo entrega, y no hay ninguna URL
-   publica del archivo dando vueltas.
-
-   /api/** queda fuera del middleware, asi que la sesion se valida aqui,
-   igual que en /api/avatar.
-   --------------------------------------------------------------------- */
+import { BUCKET_TH, MAX_BYTES, RUTA_TH, TIPOS_EXCEL } from "@/lib/talentoHumano";
+import {
+  extraerDatosTHDeHojas,
+  leerLibroXlsxBuffer,
+  parsearTextoBaseTH,
+} from "@/lib/talentoHumanoExcel";
+import {
+  generarXlsxVivoDesdeBD,
+  sincronizarDatosTHEnBD,
+} from "@/lib/talentoHumanoExtraServer";
 
 export const dynamic = "force-dynamic";
 
-/** Devuelve el usuario si tiene el modulo; si no, null. */
 async function conPermiso() {
   const me = await getCurrentAppUser();
   if (!me || !me.activo) return null;
@@ -28,41 +22,57 @@ async function conPermiso() {
   return modulos.has("talento_humano") ? me : null;
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const me = await conPermiso();
   if (!me) return new NextResponse(null, { status: 401 });
 
   const admin = createServiceClient();
-  const { data, error } = await admin.storage.from(BUCKET_TH).download(RUTA_TH);
+  const descargar = new URL(req.url).searchParams.get("descargar") === "1";
 
+  // 1) Si hay datos en la base de WorkCenter, armar el Excel en vivo desde allí
+  const { bytes, totalEmpleados } = await generarXlsxVivoDesdeBD(admin);
+  if (totalEmpleados > 0) {
+    const fechaHoy = new Date().toISOString().slice(0, 10);
+    const headers: Record<string, string> = {
+      "Content-Type":
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Cache-Control": "no-store, max-age=0",
+    };
+    if (descargar) {
+      headers["Content-Disposition"] =
+        `attachment; filename="Talento_Humano_Ebenezer_${fechaHoy}.xlsx"`;
+    }
+    const ab = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength,
+    ) as ArrayBuffer;
+    return new NextResponse(ab, { headers });
+  }
+
+  // 2) Respaldo: si las tablas aún están vacías, servir el archivo de Storage
+  const { data, error } = await admin.storage.from(BUCKET_TH).download(RUTA_TH);
   if (error || !data) {
-    // 404 y no un archivo vacio: el tablero distingue "todavia no han
-    // subido la base" de "la base esta pero no tiene datos". Son dos
-    // problemas distintos y se arreglan distinto.
     return NextResponse.json({ error: "sin-archivo" }, { status: 404 });
   }
 
-  return new NextResponse(await data.arrayBuffer(), {
-    headers: {
-      "Content-Type":
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      // Nunca en cache: lleva datos de personal detras de un permiso.
-      "Cache-Control": "no-store, max-age=0",
-    },
-  });
+  const headers: Record<string, string> = {
+    "Content-Type":
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "Cache-Control": "no-store, max-age=0",
+  };
+  if (descargar) {
+    headers["Content-Disposition"] = 'attachment; filename="Talento_Humano_Ebenezer.xlsx"';
+  }
+  return new NextResponse(await data.arrayBuffer(), { headers });
 }
 
 export async function POST(req: Request) {
   const me = await getCurrentAppUser();
   if (!me || !me.activo) return NextResponse.json({ error: "sin-sesion" }, { status: 401 });
-  // Reemplazar la base la cambia para TODOS. Solo administradores.
   if (!me.isAdmin) return NextResponse.json({ error: "solo-administradores" }, { status: 403 });
 
   const form = await req.formData();
   const crudo = form.get("archivo");
-  // Se comprueba por lo que SABE HACER, no con `instanceof File`: File solo
-  // es global desde Node 20, y una ruta que depende de la version de Node
-  // funciona en un sitio y falla en otro sin decir por que.
   const esArchivo =
     typeof crudo === "object" &&
     crudo !== null &&
@@ -82,10 +92,10 @@ export async function POST(req: Request) {
     );
   }
   const nombre = archivo.name || "talento-humano.xlsx";
-  const esExcel = TIPOS_EXCEL.includes(archivo.type) || /\.xlsx?$|\.xlsm$/i.test(nombre);
+  const esExcel = TIPOS_EXCEL.includes(archivo.type) || /\.xlsx?$|\.xlsm$|\.csv$/i.test(nombre);
   if (!esExcel) {
     return NextResponse.json(
-      { error: "Eso no parece un Excel. Debe ser .xlsx, .xlsm o .xls." },
+      { error: "Debe ser un archivo .xlsx, .xlsm, .xls o .csv." },
       { status: 400 },
     );
   }
@@ -98,7 +108,7 @@ export async function POST(req: Request) {
     .upload(RUTA_TH, bytes, {
       contentType:
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      upsert: true, // se reemplaza el vigente, no se acumulan copias
+      upsert: true,
     });
   if (errSubida) {
     return NextResponse.json(
@@ -107,10 +117,20 @@ export async function POST(req: Request) {
     );
   }
 
-  // El rastro se guarda DESPUES de que el archivo quedo arriba: si lo
-  // anotaramos antes y la subida fallara, la tabla diria que hay una base
-  // nueva que en realidad no existe.
-  const { error: errFila } = await admin.from("talento_humano_archivo").upsert({
+  // Sincronizar también las tablas de WorkCenter para que ambas vistas muestren exactamente lo mismo
+  try {
+    const hojas = /\.csv$/i.test(nombre)
+      ? parsearTextoBaseTH(new TextDecoder("utf-8").decode(bytes))
+      : await leerLibroXlsxBuffer(bytes);
+    const datos = extraerDatosTHDeHojas(hojas);
+    if (datos.empleados.length > 0) {
+      await sincronizarDatosTHEnBD(admin, datos, me.id, true);
+    }
+  } catch {
+    // Si es un .xls antiguo binario que solo SheetJS en navegador lee, se conserva el archivo arriba
+  }
+
+  await admin.from("talento_humano_archivo").upsert({
     id: true,
     ruta: RUTA_TH,
     nombre_original: nombre,
@@ -118,16 +138,6 @@ export async function POST(req: Request) {
     subido_por: me.id,
     subido_at: new Date().toISOString(),
   });
-  if (errFila) {
-    return NextResponse.json(
-      {
-        error:
-          "El archivo se guardó pero no se pudo anotar quién lo subió: " +
-          errFila.message,
-      },
-      { status: 500 },
-    );
-  }
 
   return NextResponse.json({ ok: true, nombre, bytes: archivo.size });
 }
