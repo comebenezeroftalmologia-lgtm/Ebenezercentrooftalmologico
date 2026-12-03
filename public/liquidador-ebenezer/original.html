@@ -19017,7 +19017,24 @@ function excelMedico(h){
         var sf = 0; faltan.forEach(function(a){ sf += a.v; });
         if(faltan.length && sf === dif){ faltan.forEach(function(a){ R.cierres.push({txt:a.txt, v:a.v}); }); R.total = tab; }
         else if(ac.length && s === dif){ ac.forEach(function(a){ R.cierres.push({txt:a.txt, v:a.v}); }); R.total = tab; }
-        else if(dif !== 0){ R.cierres.push({txt:"Ajustes y acuerdos del mes", v:dif}); R.total = tab; }
+        else if(dif !== 0){
+          /* Si lo que falta es un renglón que el acta no pudo poner en un día —la consulta
+             preanestésica de Mutual por agendas, o la coordinación— se pone con SU nombre y no
+             como «Ajustes y acuerdos del mes» (03/12/2026: a Néstor le salían $2.250.000 de
+             preanestésica Mutual bajo ese título y no se entendía qué era). */
+          var _txt = "Ajustes y acuerdos del mes";
+          try{
+            var _M = (window.RESULT && RESULT.porMedico && RESULT.porMedico[h]) || null;
+            if(_M) ["cir","sede"].forEach(function(bl){
+              Object.keys(_M[bl]||{}).forEach(function(k){
+                var g=_M[bl][k], v=0, det="";
+                (g.recs||[]).forEach(function(r){ v += Math.round(r.total||0); if(!det) det=String(r.detalle||""); });
+                if(Math.round(v)===dif && /preanest|coordinaci/i.test(det+" "+k)) _txt = (det||_txt).slice(0,140);
+              });
+            });
+          }catch(e){}
+          R.cierres.push({txt:_txt, v:dif}); R.total = tab;
+        }
       }
     }catch(e){}
     return R;
@@ -22790,7 +22807,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-02 · 36';
+  var VER = '2026-12-03 · 37';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
