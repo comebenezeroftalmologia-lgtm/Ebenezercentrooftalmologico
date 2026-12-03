@@ -1798,16 +1798,24 @@ export function construirLibroXlsxTH(params: {
       }),
   ];
 
-  return construirLibroXlsxGenerico([
+  const hojasFinales: { nombre: string; filas: CeldaXlsx[][] }[] = [
     { nombre: "PERSONAL", filas: filasPersonal },
     { nombre: "RETIROS", filas: filasRetiros },
     { nombre: "AUSENTISMO", filas: filasAus },
     { nombre: "SEGUIMIENTO INCAPACIDADES", filas: filasInc },
-    { nombre: "CLIMA", filas: filasClima },
-    { nombre: "ACCIDENTES", filas: filasAcc },
-    { nombre: "EVALUACION DE DESEMPEÑO", filas: filasDesp },
+  ];
+  if (filasClima.length > 0) {
+    hojasFinales.push({ nombre: "CLIMA", filas: filasClima });
+  }
+  hojasFinales.push({ nombre: "ACCIDENTES", filas: filasAcc });
+  if (filasDesp.length > 0) {
+    hojasFinales.push({ nombre: "EVALUACION DE DESEMPEÑO", filas: filasDesp });
+  }
+  hojasFinales.push(
     { nombre: "CURSOS Y POLIZA", filas: filasCursos },
     { nombre: "CAPACITACIONES", filas: filasCap },
     { nombre: "CUMPLEAÑOS", filas: filasCumple },
-  ]);
+  );
+
+  return construirLibroXlsxGenerico(hojasFinales);
 }
