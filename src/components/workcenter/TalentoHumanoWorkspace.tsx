@@ -1138,8 +1138,8 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
   return (
     <div className="h-full overflow-y-auto bg-[#F8FAFC] px-5 pb-20 pt-5 sm:px-6">
       <div className="mx-auto max-w-[1600px] space-y-4">
-        {/* 1. ENCABEZADO LIMPIO ESTILO CARTERA */}
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        {/* 1. ENCABEZADO CON ACCIONES DIFERENCIADAS */}
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E2EBF8] pb-3.5">
           <div className="min-w-0">
             <p className="eb-label text-[11px] font-bold uppercase tracking-[0.09em] text-[#64748B]">
               WorkCenter · Talento Humano
@@ -1161,7 +1161,7 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             {aviso && (
               <span className="inline-flex items-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-1.5 text-[12px] font-semibold text-[#15803D]">
                 <Check className="h-3.5 w-3.5" /> {aviso}
@@ -1174,35 +1174,50 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
                 onClick={() => setRevisionAbierta((v) => !v)}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12.5px] font-semibold transition ${
                   revisionAbierta
-                    ? "border-[#991B1B] bg-[#DC2626] text-white"
-                    : "border-[#FCA5A5] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2]"
+                    ? "border-[#B45309] bg-[#D97706] text-white shadow-sm"
+                    : "border-[#FCD34D] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]"
                 }`}
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
-                Por revisar ({falloRev ? "!" : totalPendientesRev})
+                <span>Por revisar</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none tabular-nums ${
+                    revisionAbierta ? "bg-white/25 text-white" : "bg-[#FDE68A] text-[#92400E]"
+                  }`}
+                >
+                  {falloRev ? "!" : totalPendientesRev}
+                </span>
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => setModalImportar(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE8FA] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#47597A] transition hover:border-[#94A3B8]"
-            >
-              <Upload className="h-3.5 w-3.5" /> Subir Excel
-            </button>
+            {/* Cápsula diferenciada verde hoja de cálculo para acciones Excel */}
+            <div className="inline-flex items-center overflow-hidden rounded-lg border border-[#86EFAC] bg-[#F0FDF4] shadow-[0_1px_2px_rgba(21,128,61,0.06)]">
+              <button
+                type="button"
+                onClick={() => setModalImportar(true)}
+                title="Subir archivo o pegar desde Excel"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-semibold text-[#15803D] transition hover:bg-[#DCFCE7]"
+              >
+                <Upload className="h-3.5 w-3.5 text-[#16A34A]" /> Subir
+              </button>
+              <span className="h-4 w-px bg-[#86EFAC]" aria-hidden="true" />
+              <a
+                href="/api/talento-humano/archivo?descargar=1"
+                title="Descargar libro Excel completo"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-semibold text-[#15803D] transition hover:bg-[#DCFCE7]"
+              >
+                <Download className="h-3.5 w-3.5 text-[#16A34A]" /> Exportar Excel
+              </a>
+            </div>
 
-            <a
-              href="/api/talento-humano/archivo?descargar=1"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE8FA] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#47597A] transition hover:border-[#94A3B8]"
-            >
-              <Download className="h-3.5 w-3.5" /> Exportar Excel
-            </a>
-
+            {/* Botón protagonista destacado para ir al tablero de gráficas en vivo */}
             <Link
               href="/talento-humano"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE8FA] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#0E245E] transition hover:border-[#1D58D8] hover:text-[#1D58D8]"
+              className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-[#0E245E] via-[#17388A] to-[#2563EB] px-4 py-1.5 text-[12.5px] font-bold text-white shadow-[0_4px_12px_rgba(29,88,216,0.28)] ring-1 ring-[#1E40AF]/30 transition hover:-translate-y-[1px] hover:shadow-[0_6px_16px_rgba(29,88,216,0.36)]"
             >
-              <BarChart3 className="h-3.5 w-3.5 text-[#1D58D8]" /> Ver gráficas
+              <span className="h-2 w-2 rounded-full bg-[#34D399] shadow-[0_0_0_3px_rgba(52,211,153,0.25)]" />
+              <BarChart3 className="h-4 w-4 text-white" />
+              <span>Ver gráficas en vivo</span>
             </Link>
 
             {esTablaBD && (
@@ -1232,7 +1247,7 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
                   );
                   setEsNuevaFicha(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D58D8] px-3.5 py-1.5 text-[12.5px] font-semibold text-white transition hover:bg-[#1747B0]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#93C5FD] bg-[#EFF6FF] px-3.5 py-1.5 text-[12.5px] font-bold text-[#1D4ED8] transition hover:bg-[#DBEAFE]"
               >
                 <Plus className="h-3.5 w-3.5" /> Nuevo {tabla.singular}
               </button>
