@@ -20468,6 +20468,42 @@ try{
 
   var LLAVE = "hon_armar_v1";
   var SEDES = ["Sede 2", "Sede Principal", "Cirugía"];
+  /* ARREGLO 02/12/2026: lo guardado para la página de los médicos vivía SOLO en el navegador
+     de cada quien. Como cada sede la liquida una persona distinta en su propio equipo, las
+     tres nunca se juntaban y la página nunca se podía armar — noviembre se cerró y el link
+     se quedó en octubre. Ahora cada sede guardada también sube a la nube (archivos_mes, el
+     mismo mecanismo comprimido y por trozos de los archivos del mes) y cualquiera que entre
+     se las baja. El navegador sigue sirviendo de respaldo si no hay nube. */
+  var TIPO = {"Sede 2":"S2", "Sede Principal":"S1", "Cirugía":"CIR"};
+  var nubeEstado = "";
+  function perNube(){ try{ return (typeof nubePeriodoActual==="function") ? (nubePeriodoActual()||"") : ""; }catch(e){ return ""; } }
+  function hayNube(){ try{ return !!(typeof NUBE!=="undefined" && NUBE.puede && NUBE.puede()); }catch(e){ return false; } }
+  async function subirNube(d){
+    if(!hayNube()) return false;
+    var per = perNube(); if(!per || !d || !d.sede) return false;
+    var f = new File([JSON.stringify(d)], "hon_"+TIPO[d.sede]+".json", {type:"application/json"});
+    await NUBE.publicarArchivo(per, "hon_"+TIPO[d.sede], f);
+    return true;
+  }
+  async function sincronizar(){
+    if(!hayNube()) return false;
+    var per = perNube(); if(!per) return false;
+    var G = leer(), cambio = false;
+    for(var i=0;i<SEDES.length;i++){
+      var s = SEDES[i];
+      try{
+        var f = await NUBE.traerArchivo(per, "hon_"+TIPO[s]);
+        if(!f) continue;
+        var d = JSON.parse(await f.text());
+        if(!d || !d.medicos) continue;
+        d.deNube = true;
+        var a = G[s];
+        if(!a || String(d.el||"") > String(a.el||"")){ G[s] = d; cambio = true; }
+      }catch(e){}
+    }
+    if(cambio) guardar(G);
+    return cambio;
+  }
 
   var CSS = ".ahon{margin:14px 0;border:1px solid #cfe0f5;background:#f6faff;border-radius:10px;padding:12px 14px}"
     + ".ahon h3{margin:0 0 4px;font-size:15px;color:#1e3a6b}"
@@ -20617,7 +20653,7 @@ try{
       return "<tr><td><b>"+esc(s)+"</b></td>"
         + "<td>"+(g ? '<span class="ok">guardada</span>' : '<span class="no">falta</span>')+"</td>"
         + '<td class="num">'+(g ? mny(g.total) : "—")+"</td>"
-        + "<td>"+(g ? esc(Object.keys(g.medicos||{}).length+" médicos · "+(g.por||"")) : "")+"</td>"
+        + "<td>"+(g ? esc(Object.keys(g.medicos||{}).length+" médicos · "+(g.por||"")+(g.deNube?" · de la nube":" · este equipo")) : "")+"</td>"
         + "<td>"+(g ? esc(String(g.el||"").slice(0,16).replace("T"," ")) : "")+"</td></tr>";
     }).join("");
     var hay = SEDES.filter(function(s){ return !!G[s]; }).length;
@@ -20633,11 +20669,19 @@ try{
     sec.insertBefore(box, hp || sec.firstChild);
 
     var bg = document.getElementById("ahonGuardar");
-    if(bg) bg.onclick = function(){
+    if(bg) bg.onclick = async function(){
       var d = recoger();
       if(!d){ alert("Primero liquide una sede: no hay resultados en pantalla."); return; }
       var G2 = leer(); G2[d.sede] = d; guardar(G2);
-      alert("Guardada "+d.sede+": "+Object.keys(d.medicos).length+" médicos, "+mny(d.total)+".");
+      var msg = "Guardada "+d.sede+": "+Object.keys(d.medicos).length+" médicos, "+mny(d.total)+".";
+      try{
+        bg.disabled = true; bg.textContent = "⏳ Subiendo a la nube…";
+        var ok = await subirNube(d);
+        msg += ok ? "\n\nQuedó en la nube: ya la pueden ver las demás para armar la página."
+                  : "\n\nOJO: quedó solo en este navegador (no hay sesión en la nube).";
+      }catch(e){ msg += "\n\nOJO: quedó solo en este navegador — no se pudo subir a la nube ("+(e.message||e)+")."; }
+      bg.disabled = false;
+      alert(msg);
       pintar();
     };
     var bb = document.getElementById("ahonBajar");
@@ -20650,8 +20694,11 @@ try{
     };
   }
   window.__armarHonPintar = pintar;
-  setTimeout(pintar, 1200);
-  setTimeout(pintar, 5000);
+  window.__armarHonSync = async function(){ var c = await sincronizar(); pintar(); return c; };
+  function pintarYSync(){ try{ pintar(); }catch(e){}
+    sincronizar().then(function(c){ if(c){ try{ pintar(); }catch(e){} } }).catch(function(){}); }
+  setTimeout(pintarYSync, 1200);
+  setTimeout(pintarYSync, 5000);
   try{
     document.addEventListener("click", function(ev){
       var t = ev.target;
@@ -22743,7 +22790,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-02 · 35';
+  var VER = '2026-12-02 · 36';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
