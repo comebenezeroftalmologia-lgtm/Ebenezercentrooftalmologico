@@ -72,6 +72,7 @@ type ValorColumnaResuelto = {
 };
 
 type FiltroColumnaEstado = {
+  texto?: string;
   claves?: string[];
   periodosFecha?: string[];
   desde?: string;
@@ -132,6 +133,13 @@ function sinAcentos(s: unknown): string {
     .trim();
 }
 
+function coincidePalabras(bolsaSinAcentos: string, consultaCruda: string): boolean {
+  const q = sinAcentos(consultaCruda);
+  if (!q) return true;
+  const palabras = q.split(/\s+/).filter(Boolean);
+  return palabras.every((p) => bolsaSinAcentos.includes(p));
+}
+
 function fmtDinero(v: unknown): string {
   if (v === null || v === undefined || v === "") return "";
   const n = Number(v);
@@ -165,7 +173,7 @@ function tokensFechaBusqueda(isoRaw: unknown): string {
   if (!y || !d || mIdx < 0 || mIdx > 11) return iso;
   const mesLargo = sinAcentos(MESES_NOMBRES[mIdx]);
   const mesCorto = MESES_CORTOS[mIdx];
-  return `${iso} ${d}/${m}/${y} ${Number(d)}/${Number(m)}/${y} ${d}-${m}-${y} ${mesLargo} ${mesCorto} ${mesLargo} ${y} ${mesCorto} ${y} ${m}/${y}`;
+  return `${iso} ${d}/${m}/${y} ${Number(d)}/${Number(m)}/${y} ${d}-${m}-${y} ${mesLargo} ${mesCorto} ${y} ${m}/${y}`;
 }
 
 function inicialesDe(nombre: unknown): string {
@@ -229,8 +237,9 @@ function metaColDeCurso(col: string): "bls_modo" | "violencia_modo" | "poliza_mo
 function esFiltroColumnaActivo(f?: FiltroColumnaEstado): boolean {
   if (!f) return false;
   return Boolean(
-    f.claves !== undefined ||
-      f.periodosFecha !== undefined ||
+    Boolean(f.texto && f.texto.trim()) ||
+      Boolean(f.claves && f.claves.length > 0) ||
+      Boolean(f.periodosFecha && f.periodosFecha.length > 0) ||
       Boolean(f.desde) ||
       Boolean(f.hasta),
   );
@@ -317,6 +326,18 @@ function resolverValorColumna(
   return { clave: "__VACIO__", etiqueta: "(Vacíos)" };
 }
 
+function etiquetaPeriodoClave(pClave: string): string {
+  if (pClave === "__VACIO__") return "Vacíos";
+  if (pClave === "__NO_APLICA__") return "No aplica";
+  if (pClave === "__NO_VENCE__") return "No vence";
+  const [y, m] = pClave.split("-");
+  const mIdx = Number(m) - 1;
+  if (y && mIdx >= 0 && mIdx <= 11) {
+    return `${MESES_NOMBRES[mIdx]} ${y}`;
+  }
+  return pClave;
+}
+
 function filaCumpleFiltroColumna(
   fila: Fila,
   desc: DescriptorColumnaFiltro,
@@ -325,28 +346,30 @@ function filaCumpleFiltroColumna(
 ): boolean {
   if (!esFiltroColumnaActivo(filtro)) return true;
   const res = resolverValorColumna(fila, desc, nombreArea);
+
   if (filtro.desde && (!res.isoFecha || res.isoFecha < filtro.desde)) return false;
   if (filtro.hasta && (!res.isoFecha || res.isoFecha > filtro.hasta)) return false;
-  if (filtro.periodosFecha !== undefined) {
+
+  if (filtro.periodosFecha && filtro.periodosFecha.length > 0) {
     const pClave = res.isoFecha ? res.isoFecha.slice(0, 7) : res.clave;
     if (!filtro.periodosFecha.includes(pClave)) return false;
   }
-  if (filtro.claves !== undefined) {
+
+  if (filtro.claves && filtro.claves.length > 0) {
     if (!filtro.claves.includes(res.clave)) return false;
   }
-  return true;
-}
 
-function etiquetaPeriodoClave(pClave: string): string {
-  if (pClave === "__VACIO__") return "Vacíos";
-  if (pClave === "__NO_APLICA__") return "No aplica";
-  if (pClave === "__NO_VENCE__") return "No vence";
-  const [y, m] = pClave.split("-");
-  const mIdx = Number(m) - 1;
-  if (y && mIdx >= 0 && mIdx <= 11) {
-    return `${MESES_NOMBRES[mIdx].slice(0, 3)} ${y}`;
+  if (filtro.texto && filtro.texto.trim()) {
+    const pClave = res.isoFecha ? res.isoFecha.slice(0, 7) : "";
+    const mesAnio = pClave ? sinAcentos(etiquetaPeriodoClave(pClave)) : "";
+    const soloDigitos = String(fila[desc.col] ?? "").replace(/\D/g, "");
+    const bolsa = `${sinAcentos(res.etiqueta)} ${soloDigitos} ${
+      res.isoFecha ? tokensFechaBusqueda(res.isoFecha) : ""
+    } ${mesAnio}`;
+    if (!coincidePalabras(bolsa, filtro.texto)) return false;
   }
-  return pClave;
+
+  return true;
 }
 
 function resumirFiltroColumna(
@@ -360,29 +383,27 @@ function resumirFiltroColumna(
   else if (f.desde) partes.push(`Desde ${fmtFechaHumana(f.desde)}`);
   else if (f.hasta) partes.push(`Hasta ${fmtFechaHumana(f.hasta)}`);
 
-  if (f.periodosFecha !== undefined) {
-    if (f.periodosFecha.length === 0) partes.push("Ninguno");
-    else {
-      const noms = f.periodosFecha.slice(0, 2).map(etiquetaPeriodoClave);
-      const extra = f.periodosFecha.length > 2 ? ` (+${f.periodosFecha.length - 2})` : "";
-      partes.push(`${noms.join(", ")}${extra}`);
-    }
+  if (f.periodosFecha && f.periodosFecha.length > 0) {
+    const noms = f.periodosFecha.slice(0, 2).map(etiquetaPeriodoClave);
+    const extra = f.periodosFecha.length > 2 ? ` (+${f.periodosFecha.length - 2})` : "";
+    partes.push(`${noms.join(", ")}${extra}`);
   }
 
-  if (f.claves !== undefined) {
-    if (f.claves.length === 0) partes.push("Ninguno");
-    else {
-      const mapaEtiquetas = new Map<string, string>();
-      for (const fila of filas) {
-        const r = resolverValorColumna(fila, desc, nombreArea);
-        if (!mapaEtiquetas.has(r.clave)) mapaEtiquetas.set(r.clave, r.etiqueta);
-      }
-      const noms = f.claves
-        .slice(0, 2)
-        .map((k) => mapaEtiquetas.get(k) ?? (k === "__VACIO__" ? "Vacíos" : k));
-      const extra = f.claves.length > 2 ? ` (+${f.claves.length - 2})` : "";
-      partes.push(`${noms.join(", ")}${extra}`);
+  if (f.claves && f.claves.length > 0) {
+    const mapaEtiquetas = new Map<string, string>();
+    for (const fila of filas) {
+      const r = resolverValorColumna(fila, desc, nombreArea);
+      if (!mapaEtiquetas.has(r.clave)) mapaEtiquetas.set(r.clave, r.etiqueta);
     }
+    const noms = f.claves
+      .slice(0, 2)
+      .map((k) => mapaEtiquetas.get(k) ?? (k === "__VACIO__" ? "Vacíos" : k));
+    const extra = f.claves.length > 2 ? ` (+${f.claves.length - 2})` : "";
+    partes.push(`${noms.join(", ")}${extra}`);
+  }
+
+  if (f.texto && f.texto.trim()) {
+    partes.push(`«${f.texto.trim()}»`);
   }
 
   return partes.join(" · ") || "Activo";
@@ -502,7 +523,6 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
   const [filtroCat2, setFiltroCat2] = useState("");
   const [filtroCat3, setFiltroCat3] = useState("");
 
-  // Filtros tipo Excel por columna + menú abierto
   const [filtrosColumna, setFiltrosColumna] = useState<Record<string, FiltroColumnaEstado>>({});
   const [colFiltroAbierta, setColFiltroAbierta] = useState<string | null>(null);
   const botonesHeaderRef = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -729,15 +749,16 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     return m;
   }, [tabla.campos]);
 
-  // 1. Filtrado de barra superior (antes de filtros por columna)
-  const filasFiltradasBarra = useMemo(() => {
-    const q = sinAcentos(busqueda);
-    const qDigitos = busqueda.replace(/\D/g, "");
+  const filtrarFilaPorBarra = useCallback(
+    (f: Fila, ignorarEstadoEmp = false) => {
+      const q = busqueda.trim();
+      const qDigitos = q.replace(/\D/g, "");
 
-    return filas.filter((f) => {
       if (slugTabla === "empleados") {
-        if (filtroEstadoEmp === "activos" && f.activo === false) return false;
-        if (filtroEstadoEmp === "inactivos" && f.activo !== false) return false;
+        if (!ignorarEstadoEmp) {
+          if (filtroEstadoEmp === "activos" && f.activo === false) return false;
+          if (filtroEstadoEmp === "inactivos" && f.activo !== false) return false;
+        }
         if (filtroCat1 && String(f.area_id ?? "") !== filtroCat1) return false;
         if (filtroCat2 && sinAcentos(f.sede) !== sinAcentos(filtroCat2)) return false;
         if (filtroCat3 && sinAcentos(f.tipo_contrato) !== sinAcentos(filtroCat3)) return false;
@@ -778,33 +799,34 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
       if (qDigitos.length >= 4 && String(f.num_documento ?? "").replace(/\D/g, "").includes(qDigitos)) {
         return true;
       }
+
       const areaTxt = slugTabla === "empleados" ? sinAcentos(nombreArea(f.area_id)) : "";
-      if (areaTxt.includes(q)) return true;
-
-      if (slugTabla === "accidentes" && f.mes) {
-        const nomMes = sinAcentos(MESES_NOMBRES[Number(f.mes) - 1] ?? "");
-        if (`${nomMes} ${f.anio ?? ""}`.includes(q)) return true;
-      }
-
+      const mesAccTxt =
+        slugTabla === "accidentes" && f.mes
+          ? `${sinAcentos(MESES_NOMBRES[Number(f.mes) - 1] ?? "")} ${f.anio ?? ""}`
+          : "";
       const fechasTokens = fechasClaveDeFila(slugTabla, f).map(tokensFechaBusqueda).join(" ");
-      if (fechasTokens.includes(q)) return true;
+      const valoresTxt = Object.values(f)
+        .filter((v) => v != null)
+        .map((v) => sinAcentos(v))
+        .join(" ");
 
-      return Object.values(f).some((v) => v != null && sinAcentos(v).includes(q));
-    });
-  }, [
-    filas,
-    busqueda,
-    slugTabla,
-    filtroEstadoEmp,
-    filtroCat1,
-    filtroCat2,
-    filtroCat3,
-    filtroAnio,
-    filtroMes,
-    fechaDesde,
-    fechaHasta,
-    nombreArea,
-  ]);
+      return coincidePalabras(`${valoresTxt} ${areaTxt} ${mesAccTxt} ${fechasTokens}`, q);
+    },
+    [
+      busqueda,
+      slugTabla,
+      filtroEstadoEmp,
+      filtroCat1,
+      filtroCat2,
+      filtroCat3,
+      filtroAnio,
+      filtroMes,
+      fechaDesde,
+      fechaHasta,
+      nombreArea,
+    ],
+  );
 
   const entradasFiltrosColActivos = useMemo(
     () =>
@@ -814,7 +836,14 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     [filtrosColumna, mapaDescriptoresColumna],
   );
 
-  // 2. Filtrado por columnas estilo Excel + ordenamiento opcional
+  const filtroColActivoSobreescribeEstado =
+    slugTabla === "empleados" && esFiltroColumnaActivo(filtrosColumna.activo);
+
+  const filasFiltradasBarra = useMemo(
+    () => filas.filter((f) => filtrarFilaPorBarra(f, filtroColActivoSobreescribeEstado)),
+    [filas, filtrarFilaPorBarra, filtroColActivoSobreescribeEstado],
+  );
+
   const visibles = useMemo(() => {
     const filtradas =
       entradasFiltrosColActivos.length === 0
@@ -863,18 +892,32 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
     nombreArea,
   ]);
 
-  // Filas base para poblar las opciones del menú de la columna abierta (cascada tipo Excel)
+  // Filas base en cascada para el menú abierto (excluyendo el filtro propio de esa columna)
   const filasBaseMenuColumna = useMemo(() => {
     if (!colFiltroAbierta) return [];
+    const baseBarra =
+      slugTabla === "empleados" && colFiltroAbierta === "activo"
+        ? filas.filter((f) => filtrarFilaPorBarra(f, true))
+        : filasFiltradasBarra;
+
     const otrosFiltros = entradasFiltrosColActivos.filter(([c]) => c !== colFiltroAbierta);
-    if (otrosFiltros.length === 0) return filasFiltradasBarra;
-    return filasFiltradasBarra.filter((f) =>
+    if (otrosFiltros.length === 0) return baseBarra;
+    return baseBarra.filter((f) =>
       otrosFiltros.every(([col, est]) => {
         const desc = mapaDescriptoresColumna.get(col);
         return desc ? filaCumpleFiltroColumna(f, desc, est, nombreArea) : true;
       }),
     );
-  }, [colFiltroAbierta, entradasFiltrosColActivos, filasFiltradasBarra, mapaDescriptoresColumna, nombreArea]);
+  }, [
+    colFiltroAbierta,
+    slugTabla,
+    filas,
+    filtrarFilaPorBarra,
+    filasFiltradasBarra,
+    entradasFiltrosColActivos,
+    mapaDescriptoresColumna,
+    nombreArea,
+  ]);
 
   const hayFiltroActivo = Boolean(
     busqueda ||
@@ -1852,7 +1895,7 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
         )}
       </div>
 
-      {/* MENÚ DESPLEGABLE DE FILTRO POR COLUMNA ESTILO EXCEL */}
+      {/* MENÚ DESPLEGABLE DE FILTRO POR COLUMNA */}
       {descriptorAbierto && (
         <MenuFiltroColumnaTH
           descriptor={descriptorAbierto}
@@ -2015,7 +2058,7 @@ export function TalentoHumanoWorkspace({ esAdmin }: { esAdmin: boolean }) {
 }
 
 /* =====================================================================
-   MENÚ DESPLEGABLE DE FILTRO POR COLUMNA ESTILO EXCEL
+   MENÚ DESPLEGABLE DE FILTRO POR COLUMNA (FILTRADO REAL EN VIVO)
    ===================================================================== */
 
 function MenuFiltroColumnaTH({
@@ -2042,7 +2085,7 @@ function MenuFiltroColumnaTH({
   onCerrar: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const [busquedaInterna, setBusquedaInterna] = useState("");
+  const [busquedaInterna, setBusquedaInterna] = useState(filtroActual?.texto ?? "");
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 140, left: 120 });
   const [aniosExpandidos, setAniosExpandidos] = useState<Set<string>>(new Set());
 
@@ -2050,12 +2093,12 @@ function MenuFiltroColumnaTH({
 
   const recalcularPosicion = useCallback(() => {
     if (!anclaEl) {
-      setPos({ top: 160, left: Math.max(16, Math.round(window.innerWidth / 2 - 155)) });
+      setPos({ top: 160, left: Math.max(16, Math.round(window.innerWidth / 2 - 160)) });
       return;
     }
     const r = anclaEl.getBoundingClientRect();
-    const anchoMenu = 310;
-    const altoEstimado = esColFecha ? 430 : 380;
+    const anchoMenu = 316;
+    const altoEstimado = esColFecha ? 430 : 385;
     const left = Math.min(
       Math.max(12, r.left),
       Math.max(12, window.innerWidth - anchoMenu - 16),
@@ -2066,7 +2109,7 @@ function MenuFiltroColumnaTH({
   }, [anclaEl, esColFecha]);
 
   useEffect(() => {
-    setBusquedaInterna("");
+    setBusquedaInterna(filtroActual?.texto ?? "");
     recalcularPosicion();
     window.addEventListener("resize", recalcularPosicion);
     window.addEventListener("scroll", recalcularPosicion, true);
@@ -2074,6 +2117,8 @@ function MenuFiltroColumnaTH({
       window.removeEventListener("resize", recalcularPosicion);
       window.removeEventListener("scroll", recalcularPosicion, true);
     };
+    // Solo al abrir o cambiar de columna
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [descriptor.col, recalcularPosicion]);
 
   useEffect(() => {
@@ -2095,16 +2140,25 @@ function MenuFiltroColumnaTH({
     };
   }, [anclaEl, onCerrar]);
 
-  // Opciones únicas reales para columnas normales
+  // Valores únicos reales para columnas regulares
   const opcionesValores = useMemo(() => {
-    const conteo = new Map<string, { clave: string; etiqueta: string; cantidad: number; ordenNum?: number }>();
+    const conteo = new Map<
+      string,
+      { clave: string; etiqueta: string; cantidad: number; ordenNum?: number }
+    >();
     for (const f of filasBase) {
       const r = resolverValorColumna(f, descriptor, nombreArea);
       const ex = conteo.get(r.clave);
       if (ex) ex.cantidad += 1;
-      else conteo.set(r.clave, { clave: r.clave, etiqueta: r.etiqueta, cantidad: 1, ordenNum: r.ordenNum });
+      else {
+        conteo.set(r.clave, {
+          clave: r.clave,
+          etiqueta: r.etiqueta,
+          cantidad: 1,
+          ordenNum: r.ordenNum,
+        });
+      }
     }
-    // Asegurar que valores seleccionados con 0 filas sigan visibles para poder desmarcarlos
     if (filtroActual?.claves) {
       for (const k of filtroActual.claves) {
         if (!conteo.has(k)) {
@@ -2130,7 +2184,7 @@ function MenuFiltroColumnaTH({
 
   // Árbol Año -> Mes para columnas de fecha
   const datosArbolFecha = useMemo(() => {
-    if (!esColFecha) return { anios: [], especiales: [], todosPeriodos: [] as string[] };
+    if (!esColFecha) return { anios: [], especiales: [] };
     const porAnio = new Map<string, Map<number, number>>();
     const especialesMap = new Map<string, { clave: string; etiqueta: string; cantidad: number }>();
 
@@ -2178,15 +2232,9 @@ function MenuFiltroColumnaTH({
       });
 
     const especiales = Array.from(especialesMap.values());
-    const todosPeriodos = [
-      ...anios.flatMap((a) => a.meses.map((m) => m.clave)),
-      ...especiales.map((e) => e.clave),
-    ];
-
-    return { anios, especiales, todosPeriodos };
+    return { anios, especiales };
   }, [esColFecha, filasBase, descriptor, nombreArea, filtroActual?.periodosFecha]);
 
-  // Expandir por defecto el año más reciente (o todos si hay <= 2 años)
   useEffect(() => {
     if (!esColFecha || datosArbolFecha.anios.length === 0) return;
     if (datosArbolFecha.anios.length <= 2) {
@@ -2196,20 +2244,20 @@ function MenuFiltroColumnaTH({
     }
   }, [esColFecha, descriptor.col, datosArbolFecha.anios.length]);
 
-  const qNorm = sinAcentos(busquedaInterna);
-
   const opcionesVisibles = useMemo(() => {
-    if (!qNorm) return opcionesValores;
-    return opcionesValores.filter((o) => sinAcentos(o.etiqueta).includes(qNorm));
-  }, [opcionesValores, qNorm]);
+    if (!busquedaInterna.trim()) return opcionesValores;
+    return opcionesValores.filter((o) =>
+      coincidePalabras(sinAcentos(o.etiqueta), busquedaInterna),
+    );
+  }, [opcionesValores, busquedaInterna]);
 
   const aniosFechaVisibles = useMemo(() => {
-    if (!qNorm) return datosArbolFecha.anios;
+    if (!busquedaInterna.trim()) return datosArbolFecha.anios;
     return datosArbolFecha.anios
       .map((a) => {
-        if (a.anio.includes(qNorm)) return a;
+        if (coincidePalabras(a.anio, busquedaInterna)) return a;
         const mesesFilt = a.meses.filter((m) =>
-          sinAcentos(`${m.etiqueta} ${a.anio}`).includes(qNorm),
+          coincidePalabras(sinAcentos(`${m.etiqueta} ${a.anio}`), busquedaInterna),
         );
         if (mesesFilt.length === 0) return null;
         return {
@@ -2219,159 +2267,138 @@ function MenuFiltroColumnaTH({
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [datosArbolFecha.anios, qNorm]);
+  }, [datosArbolFecha.anios, busquedaInterna]);
 
   const especialesFechaVisibles = useMemo(() => {
-    if (!qNorm) return datosArbolFecha.especiales;
-    return datosArbolFecha.especiales.filter((e) => sinAcentos(e.etiqueta).includes(qNorm));
-  }, [datosArbolFecha.especiales, qNorm]);
+    if (!busquedaInterna.trim()) return datosArbolFecha.especiales;
+    return datosArbolFecha.especiales.filter((e) =>
+      coincidePalabras(sinAcentos(e.etiqueta), busquedaInterna),
+    );
+  }, [datosArbolFecha.especiales, busquedaInterna]);
 
-  // Helpers selección columna normal
-  const todasClavesDisponibles = useMemo(
-    () => opcionesValores.map((o) => o.clave),
-    [opcionesValores],
-  );
-  const setClavesActivas = useMemo(
-    () =>
-      new Set<string>(
-        filtroActual?.claves !== undefined ? filtroActual.claves : todasClavesDisponibles,
-      ),
-    [filtroActual?.claves, todasClavesDisponibles],
-  );
+  // 1. Escribir en el buscador FILTRA EN VIVO la tabla inmediatamente
+  const manejarCambioBusqueda = (valor: string) => {
+    setBusquedaInterna(valor);
+    const limpio = valor.trim();
+    // Si no hay casillas manuales fijadas, el texto filtra en vivo de inmediato
+    const sinCasillasManuales =
+      (!filtroActual?.claves || filtroActual.claves.length === 0) &&
+      (!filtroActual?.periodosFecha || filtroActual.periodosFecha.length === 0);
 
-  const alternarClaveValor = (clave: string) => {
-    const nuevoSet = new Set(setClavesActivas);
-    if (nuevoSet.has(clave)) nuevoSet.delete(clave);
-    else nuevoSet.add(clave);
-
-    const siguienteClaves =
-      nuevoSet.size === todasClavesDisponibles.length &&
-      todasClavesDisponibles.every((k) => nuevoSet.has(k))
-        ? undefined
-        : Array.from(nuevoSet);
-
-    onCambiarFiltro({
-      ...filtroActual,
-      claves: siguienteClaves,
-    });
-  };
-
-  const seleccionarSoloClave = (clave: string) => {
-    onCambiarFiltro({
-      ...filtroActual,
-      claves: [clave],
-    });
-  };
-
-  const aplicarResultadosBuscados = () => {
-    if (esColFecha) {
-      const periodosBuscados = [
-        ...aniosFechaVisibles.flatMap((a) => a.meses.map((m) => m.clave)),
-        ...especialesFechaVisibles.map((e) => e.clave),
-      ];
+    if (sinCasillasManuales) {
       onCambiarFiltro({
         ...filtroActual,
-        periodosFecha: periodosBuscados,
+        texto: limpio || undefined,
       });
-      return;
     }
-    onCambiarFiltro({
-      ...filtroActual,
-      claves: opcionesVisibles.map((o) => o.clave),
-    });
   };
 
-  // Helpers selección columna fecha (periodos YYYY-MM)
-  const setPeriodosActivos = useMemo(
-    () =>
-      new Set<string>(
-        filtroActual?.periodosFecha !== undefined
-          ? filtroActual.periodosFecha
-          : datosArbolFecha.todosPeriodos,
-      ),
-    [filtroActual?.periodosFecha, datosArbolFecha.todosPeriodos],
+  // 2. Clic directo en valores: marca lo que SÍ quieres ver (y suma si marcas otro)
+  const clavesSeleccionadas = useMemo(
+    () => new Set<string>(filtroActual?.claves ?? []),
+    [filtroActual?.claves],
   );
 
-  const guardarSetPeriodos = (nuevoSet: Set<string>) => {
-    const todos = datosArbolFecha.todosPeriodos;
-    const siguiente =
-      nuevoSet.size === todos.length && todos.every((p) => nuevoSet.has(p))
-        ? undefined
-        : Array.from(nuevoSet);
+  const alternarValor = (clave: string) => {
+    const nuevo = new Set(clavesSeleccionadas);
+    if (nuevo.has(clave)) nuevo.delete(clave);
+    else nuevo.add(clave);
+
+    const arr = Array.from(nuevo);
     onCambiarFiltro({
-      ...filtroActual,
-      periodosFecha: siguiente,
+      desde: filtroActual?.desde,
+      hasta: filtroActual?.hasta,
+      claves: arr.length > 0 ? arr : undefined,
+      // Al elegir casillas concretas quitamos texto libre para que mande tu selección
+      texto: undefined,
     });
   };
 
-  const alternarPeriodo = (pClave: string) => {
-    const nuevo = new Set(setPeriodosActivos);
-    if (nuevo.has(pClave)) nuevo.delete(pClave);
-    else nuevo.add(pClave);
-    guardarSetPeriodos(nuevo);
+  // 3. Clic directo en años / meses (fechas)
+  const periodosSeleccionados = useMemo(
+    () => new Set<string>(filtroActual?.periodosFecha ?? []),
+    [filtroActual?.periodosFecha],
+  );
+
+  const guardarPeriodos = (nuevo: Set<string>) => {
+    const arr = Array.from(nuevo);
+    onCambiarFiltro({
+      desde: filtroActual?.desde,
+      hasta: filtroActual?.hasta,
+      periodosFecha: arr.length > 0 ? arr : undefined,
+      texto: undefined,
+    });
   };
 
-  const alternarAnioCompleto = (clavesMeses: string[]) => {
-    const todosMarcados = clavesMeses.every((k) => setPeriodosActivos.has(k));
-    const nuevo = new Set(setPeriodosActivos);
+  const alternarPeriodoFecha = (pClave: string) => {
+    const nuevo = new Set(periodosSeleccionados);
+    if (nuevo.has(pClave)) nuevo.delete(pClave);
+    else nuevo.add(pClave);
+    guardarPeriodos(nuevo);
+  };
+
+  const alternarAnioFecha = (clavesMeses: string[]) => {
+    const todosMarcados =
+      clavesMeses.length > 0 && clavesMeses.every((k) => periodosSeleccionados.has(k));
+    const nuevo = new Set(periodosSeleccionados);
     for (const k of clavesMeses) {
       if (todosMarcados) nuevo.delete(k);
       else nuevo.add(k);
     }
-    guardarSetPeriodos(nuevo);
+    guardarPeriodos(nuevo);
   };
 
-  const todosVisiblesMarcados = esColFecha
-    ? [
-        ...aniosFechaVisibles.flatMap((a) => a.meses.map((m) => m.clave)),
-        ...especialesFechaVisibles.map((e) => e.clave),
-      ].every((p) => setPeriodosActivos.has(p))
-    : opcionesVisibles.length > 0 && opcionesVisibles.every((o) => setClavesActivas.has(o.clave));
-
-  const alternarSeleccionarTodoVisible = () => {
-    if (esColFecha) {
-      const visiblesP = [
-        ...aniosFechaVisibles.flatMap((a) => a.meses.map((m) => m.clave)),
-        ...especialesFechaVisibles.map((e) => e.clave),
-      ];
-      const nuevo = new Set(setPeriodosActivos);
-      if (todosVisiblesMarcados) {
-        for (const p of visiblesP) nuevo.delete(p);
-      } else {
-        for (const p of visiblesP) nuevo.add(p);
+  // 4. Botón Aplicar / Enter: si el usuario escribió texto y no tocó casillas, fija las opciones coincidentes
+  const confirmarYCerrar = () => {
+    const q = busquedaInterna.trim();
+    if (q) {
+      if (
+        !esColFecha &&
+        (!filtroActual?.claves || filtroActual.claves.length === 0) &&
+        opcionesVisibles.length > 0
+      ) {
+        onCambiarFiltro({
+          ...filtroActual,
+          claves: opcionesVisibles.map((o) => o.clave),
+          texto: undefined,
+        });
+      } else if (
+        esColFecha &&
+        (!filtroActual?.periodosFecha || filtroActual.periodosFecha.length === 0)
+      ) {
+        const per = [
+          ...aniosFechaVisibles.flatMap((a) => a.meses.map((m) => m.clave)),
+          ...especialesFechaVisibles.map((e) => e.clave),
+        ];
+        if (per.length > 0) {
+          onCambiarFiltro({
+            ...filtroActual,
+            periodosFecha: per,
+            texto: undefined,
+          });
+        } else {
+          onCambiarFiltro({ ...filtroActual, texto: q });
+        }
       }
-      guardarSetPeriodos(nuevo);
-      return;
     }
-
-    const nuevo = new Set(setClavesActivas);
-    if (todosVisiblesMarcados) {
-      for (const o of opcionesVisibles) nuevo.delete(o.clave);
-    } else {
-      for (const o of opcionesVisibles) nuevo.add(o.clave);
-    }
-    const siguiente =
-      nuevo.size === todasClavesDisponibles.length &&
-      todasClavesDisponibles.every((k) => nuevo.has(k))
-        ? undefined
-        : Array.from(nuevo);
-    onCambiarFiltro({ ...filtroActual, claves: siguiente });
+    onCerrar();
   };
 
   const tieneFiltroEstaCol = esFiltroColumnaActivo(filtroActual);
+  const mostrandoTodos = !tieneFiltroEstaCol;
 
   return (
     <div
       ref={panelRef}
       style={{ top: pos.top, left: pos.left }}
-      className="fixed z-[70] w-[310px] rounded-xl border border-[#DCE8FA] bg-white shadow-[0_14px_38px_rgba(14,36,94,0.16)]"
+      className="fixed z-[70] w-[316px] rounded-xl border border-[#DCE8FA] bg-white shadow-[0_14px_38px_rgba(14,36,94,0.16)]"
     >
       {/* Cabecera */}
       <div className="flex items-center justify-between border-b border-[#EEF3FB] px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <IconoEmbudo activo={tieneFiltroEstaCol} className="h-3.5 w-3.5 shrink-0 text-[#1D58D8]" />
           <span className="truncate text-[12.5px] font-bold text-[#0E245E]">
-            {descriptor.etiqueta}
+            Filtrar: {descriptor.etiqueta}
           </span>
         </div>
         <button
@@ -2383,7 +2410,7 @@ function MenuFiltroColumnaTH({
         </button>
       </div>
 
-      {/* Ordenamiento secundario opcional */}
+      {/* Ordenamiento opcional */}
       <div className="flex items-center gap-1.5 border-b border-[#EEF3FB] bg-[#F8FAFC] px-3 py-1.5">
         <button
           type="button"
@@ -2445,83 +2472,87 @@ function MenuFiltroColumnaTH({
         </div>
       )}
 
-      {/* Buscador interno */}
+      {/* Buscador interno que filtra en vivo */}
       <div className="px-3 pt-2.5">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
           <input
             autoFocus
             value={busquedaInterna}
-            onChange={(e) => setBusquedaInterna(e.target.value)}
+            onChange={(e) => manejarCambioBusqueda(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && qNorm) {
+              if (e.key === "Enter") {
                 e.preventDefault();
-                aplicarResultadosBuscados();
+                confirmarYCerrar();
               }
             }}
             placeholder={
               esColFecha
-                ? "Buscar año o mes (ej: oct 2026)…"
-                : `Buscar en ${descriptor.etiqueta.toLowerCase()}…`
+                ? "Escribe año o mes (ej: oct 2026)…"
+                : `Escribe para filtrar ${descriptor.etiqueta.toLowerCase()}…`
             }
             className="w-full rounded-lg border border-[#DCE8FA] py-1.5 pl-8 pr-7 text-[12px] text-[#0E245E] outline-none focus:border-[#1D58D8]"
           />
           {busquedaInterna && (
             <button
               type="button"
-              onClick={() => setBusquedaInterna("")}
+              onClick={() => manejarCambioBusqueda("")}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#47597A]"
             >
               <X className="h-3 w-3" />
             </button>
           )}
         </div>
-
-        {qNorm &&
-          ((!esColFecha && opcionesVisibles.length > 0) ||
-            (esColFecha &&
-              (aniosFechaVisibles.length > 0 || especialesFechaVisibles.length > 0))) && (
-            <button
-              type="button"
-              onClick={aplicarResultadosBuscados}
-              className="mt-1.5 w-full rounded-lg bg-[#EFF6FF] px-2.5 py-1 text-left text-[11.5px] font-semibold text-[#1D4ED8] transition hover:bg-[#DBEAFE]"
-            >
-              Filtrar solo estos resultados (Enter)
-            </button>
-          )}
       </div>
 
-      {/* Casillas tipo Excel */}
+      {/* Lista de valores: clic directo marca lo que SÍ quieres filtrar */}
       <div className="px-3 py-2">
-        <label className="mb-1 flex cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-[12px] font-semibold text-[#0E245E] hover:bg-[#F8FAFC]">
+        <button
+          type="button"
+          onClick={() => {
+            setBusquedaInterna("");
+            onCambiarFiltro(null);
+          }}
+          className={`mb-1.5 flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-[12px] font-semibold transition ${
+            mostrandoTodos
+              ? "border-[#93C5FD] bg-[#EFF6FF] text-[#1D4ED8]"
+              : "border-[#E2E8F0] bg-[#F8FAFC] text-[#47597A] hover:border-[#CBD5E1] hover:text-[#0E245E]"
+          }`}
+        >
           <span className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={todosVisiblesMarcados}
-              onChange={alternarSeleccionarTodoVisible}
-              className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#1D58D8]"
-            />
-            <span>{qNorm ? "Seleccionar resultados" : "(Seleccionar todo)"}</span>
+            <span
+              className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border ${
+                mostrandoTodos
+                  ? "border-[#1D58D8] bg-[#1D58D8] text-white"
+                  : "border-[#CBD5E1] bg-white"
+              }`}
+            >
+              {mostrandoTodos && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+            </span>
+            <span>Mostrar todos (sin filtro)</span>
           </span>
-          <span className="text-[11px] font-normal text-[#94A3B8]">
-            {esColFecha ? datosArbolFecha.todosPeriodos.length : opcionesValores.length}
-          </span>
-        </label>
+          <span className="text-[11px] tabular-nums opacity-75">{filasBase.length}</span>
+        </button>
 
         <div className="max-h-[210px] space-y-0.5 overflow-y-auto pr-0.5">
           {esColFecha ? (
             <>
               {aniosFechaVisibles.map((grupoAnio) => {
-                const expandido = Boolean(qNorm) || aniosExpandidos.has(grupoAnio.anio);
+                const expandido =
+                  Boolean(busquedaInterna.trim()) || aniosExpandidos.has(grupoAnio.anio);
                 const clavesMeses = grupoAnio.meses.map((m) => m.clave);
-                const marcados = clavesMeses.filter((k) => setPeriodosActivos.has(k)).length;
+                const marcados = clavesMeses.filter((k) => periodosSeleccionados.has(k)).length;
                 const todoAnio = marcados === clavesMeses.length && clavesMeses.length > 0;
                 const parcialAnio = marcados > 0 && marcados < clavesMeses.length;
 
                 return (
                   <div key={grupoAnio.anio} className="rounded-lg">
-                    <div className="group/item flex items-center justify-between rounded-lg px-1.5 py-1 hover:bg-[#F8FAFC]">
-                      <div className="flex min-w-0 items-center gap-1.5">
+                    <div
+                      className={`flex items-center justify-between rounded-lg px-1.5 py-1 transition ${
+                        todoAnio || parcialAnio ? "bg-[#EFF6FF]/70" : "hover:bg-[#F8FAFC]"
+                      }`}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() =>
@@ -2546,73 +2577,48 @@ function MenuFiltroColumnaTH({
                           ref={(el) => {
                             if (el) el.indeterminate = parcialAnio;
                           }}
-                          onChange={() => alternarAnioCompleto(clavesMeses)}
-                          className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#1D58D8]"
+                          onChange={() => alternarAnioFecha(clavesMeses)}
+                          className="h-3.5 w-3.5 cursor-pointer rounded border-[#CBD5E1] accent-[#1D58D8]"
                         />
                         <button
                           type="button"
-                          onClick={() => alternarAnioCompleto(clavesMeses)}
-                          className="text-[12px] font-bold text-[#0E245E]"
+                          onClick={() => alternarAnioFecha(clavesMeses)}
+                          className="flex-1 text-left text-[12px] font-bold text-[#0E245E]"
                         >
                           {grupoAnio.anio}
                         </button>
                       </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onCambiarFiltro({
-                              ...filtroActual,
-                              periodosFecha: clavesMeses,
-                            })
-                          }
-                          className="hidden rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1D58D8] hover:bg-[#EFF6FF] group-hover/item:inline-block"
-                        >
-                          Solo
-                        </button>
-                        <span className="text-[11px] tabular-nums text-[#94A3B8]">
-                          {grupoAnio.total}
-                        </span>
-                      </div>
+                      <span className="text-[11px] tabular-nums text-[#94A3B8]">
+                        {grupoAnio.total}
+                      </span>
                     </div>
 
                     {expandido && (
-                      <div className="ml-6 space-y-0.5 border-l border-[#E2EBF8] pl-2">
+                      <div className="ml-6 space-y-0.5 border-l border-[#E2EBF8] pl-2 pt-0.5">
                         {grupoAnio.meses.map((m) => {
-                          const activoMes = setPeriodosActivos.has(m.clave);
+                          const activoMes = periodosSeleccionados.has(m.clave);
                           return (
-                            <div
+                            <label
                               key={m.clave}
-                              className="group/mes flex items-center justify-between rounded-md px-1.5 py-1 hover:bg-[#F8FAFC]"
+                              className={`flex cursor-pointer items-center justify-between rounded-md px-2 py-1 text-[12px] transition ${
+                                activoMes
+                                  ? "bg-[#EFF6FF] font-semibold text-[#1D4ED8]"
+                                  : "text-[#334155] hover:bg-[#F8FAFC]"
+                              }`}
                             >
-                              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[12px] text-[#334155]">
+                              <span className="flex min-w-0 items-center gap-2">
                                 <input
                                   type="checkbox"
                                   checked={activoMes}
-                                  onChange={() => alternarPeriodo(m.clave)}
+                                  onChange={() => alternarPeriodoFecha(m.clave)}
                                   className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#1D58D8]"
                                 />
                                 <span className="truncate">{m.etiqueta}</span>
-                              </label>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onCambiarFiltro({
-                                      ...filtroActual,
-                                      periodosFecha: [m.clave],
-                                    })
-                                  }
-                                  className="hidden rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1D58D8] hover:bg-[#EFF6FF] group-hover/mes:inline-block"
-                                >
-                                  Solo
-                                </button>
-                                <span className="text-[11px] tabular-nums text-[#94A3B8]">
-                                  {m.cantidad}
-                                </span>
-                              </div>
-                            </div>
+                              </span>
+                              <span className="text-[11px] tabular-nums text-[#94A3B8]">
+                                {m.cantidad}
+                              </span>
+                            </label>
                           );
                         })}
                       </div>
@@ -2622,62 +2628,60 @@ function MenuFiltroColumnaTH({
               })}
 
               {especialesFechaVisibles.map((esp) => {
-                const activoEsp = setPeriodosActivos.has(esp.clave);
+                const activoEsp = periodosSeleccionados.has(esp.clave);
                 return (
-                  <div
+                  <label
                     key={esp.clave}
-                    className="group/esp flex items-center justify-between rounded-lg px-2 py-1 hover:bg-[#F8FAFC]"
+                    className={`flex cursor-pointer items-center justify-between rounded-lg px-2 py-1 text-[12px] italic transition ${
+                      activoEsp
+                        ? "bg-[#EFF6FF] font-semibold text-[#1D4ED8]"
+                        : "text-[#47597A] hover:bg-[#F8FAFC]"
+                    }`}
                   >
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[12px] italic text-[#47597A]">
+                    <span className="flex min-w-0 items-center gap-2">
                       <input
                         type="checkbox"
                         checked={activoEsp}
-                        onChange={() => alternarPeriodo(esp.clave)}
+                        onChange={() => alternarPeriodoFecha(esp.clave)}
                         className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-[#1D58D8]"
                       />
                       <span className="truncate">{esp.etiqueta}</span>
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onCambiarFiltro({
-                            ...filtroActual,
-                            periodosFecha: [esp.clave],
-                          })
-                        }
-                        className="hidden rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1D58D8] hover:bg-[#EFF6FF] group-hover/esp:inline-block"
-                      >
-                        Solo
-                      </button>
-                      <span className="text-[11px] tabular-nums text-[#94A3B8]">
-                        {esp.cantidad}
-                      </span>
-                    </div>
-                  </div>
+                    </span>
+                    <span className="text-[11px] tabular-nums text-[#94A3B8]">
+                      {esp.cantidad}
+                    </span>
+                  </label>
                 );
               })}
 
               {aniosFechaVisibles.length === 0 && especialesFechaVisibles.length === 0 && (
                 <p className="py-4 text-center text-[12px] text-[#94A3B8]">
-                  Sin coincidencias en fechas.
+                  Sin coincidencias para «{busquedaInterna}».
                 </p>
               )}
             </>
           ) : (
             <>
               {opcionesVisibles.map((op) => {
-                const marcado = setClavesActivas.has(op.clave);
+                const marcado = clavesSeleccionadas.has(op.clave);
+                const coincideTextoVivo =
+                  !clavesSeleccionadas.size && Boolean(filtroActual?.texto?.trim());
                 return (
-                  <div
+                  <label
                     key={op.clave}
-                    className="group/op flex items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-[#F8FAFC]"
+                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[12px] transition ${
+                      marcado
+                        ? "bg-[#EFF6FF] font-semibold text-[#1D4ED8]"
+                        : coincideTextoVivo
+                        ? "bg-[#F8FBFF] text-[#0E245E] hover:bg-[#EFF6FF]"
+                        : "text-[#1E293B] hover:bg-[#F8FAFC]"
+                    }`}
                   >
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[12px] text-[#1E293B]">
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
                       <input
                         type="checkbox"
-                        checked={marcado}
-                        onChange={() => alternarClaveValor(op.clave)}
+                        checked={marcado || coincideTextoVivo}
+                        onChange={() => alternarValor(op.clave)}
                         className="h-3.5 w-3.5 shrink-0 rounded border-[#CBD5E1] accent-[#1D58D8]"
                       />
                       <span
@@ -2688,21 +2692,11 @@ function MenuFiltroColumnaTH({
                       >
                         {op.etiqueta}
                       </span>
-                    </label>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => seleccionarSoloClave(op.clave)}
-                        className="hidden rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1D58D8] hover:bg-[#EFF6FF] group-hover/op:inline-block"
-                      >
-                        Solo
-                      </button>
-                      <span className="text-[11px] tabular-nums text-[#94A3B8]">
-                        {op.cantidad}
-                      </span>
-                    </div>
-                  </div>
+                    </span>
+                    <span className="shrink-0 text-[11px] tabular-nums text-[#94A3B8]">
+                      {op.cantidad}
+                    </span>
+                  </label>
                 );
               })}
 
@@ -2717,21 +2711,24 @@ function MenuFiltroColumnaTH({
       </div>
 
       {/* Pie del menú */}
-      <div className="flex items-center justify-between border-t border-[#EEF3FB] bg-[#F8FAFC] px-3 py-2 rounded-b-xl">
+      <div className="flex items-center justify-between rounded-b-xl border-t border-[#EEF3FB] bg-[#F8FAFC] px-3 py-2">
         <button
           type="button"
           disabled={!tieneFiltroEstaCol}
-          onClick={() => onCambiarFiltro(null)}
+          onClick={() => {
+            setBusquedaInterna("");
+            onCambiarFiltro(null);
+          }}
           className="text-[11.5px] font-semibold text-[#B91C1C] hover:underline disabled:cursor-not-allowed disabled:text-[#CBD5E1] disabled:no-underline"
         >
           Limpiar filtro
         </button>
         <button
           type="button"
-          onClick={onCerrar}
+          onClick={confirmarYCerrar}
           className="rounded-lg bg-[#0E245E] px-3.5 py-1 text-[12px] font-semibold text-white transition hover:bg-[#1A3478]"
         >
-          Listo
+          Aplicar
         </button>
       </div>
     </div>
@@ -3266,7 +3263,7 @@ function FichaLateralTH({
     return empleados
       .filter(
         (e) =>
-          sinAcentos(e.nombre_completo).includes(q) ||
+          coincidePalabras(sinAcentos(e.nombre_completo), buscarPersona) ||
           String(e.num_documento).includes(buscarPersona.trim()),
       )
       .slice(0, 6);
