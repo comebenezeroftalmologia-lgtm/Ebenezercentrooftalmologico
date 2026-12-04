@@ -8380,13 +8380,23 @@ function liquidarV4(recs, actos, actosAll){
      solo para el periodo indicado. Néstor, Nalieth y Ovalle ya coinciden exacto sin ajuste. */
   const ANEST_EXCEL = {
     '2026-11': {
-      'JUDITH RIVERA': {
-        /* el Excel le paga tres jornadas los viernes: la de quirófano 1 y la de REFRACTIVA,
-           que en la estadística aparece sin anestesiólogo asignado */
-        add:[['2026-10-30','pm','REFRACTIVA'],['2026-11-06','pm','REFRACTIVA'],['2026-11-20','pm','REFRACTIVA']],
-        quitar:[['2026-11-04','am']],
-        tarifa:{'2026-11-04|pm':750000}
+      /* Cuadre contra el Excel del corte (hoja «Anestesia» 26/10–25/11), confirmado por el
+         administrador el 04/12/2026: Néstor 30.600.000 (28.350.000 + 2.250.000 de Mutual),
+         Judith 8.800.000 (5.550.000 + 3.250.000 de Mutual), Nalieth 7.650.000, Ovalle 3.250.000,
+         Acosta 1.950.000 y De la Vega 1.950.000. */
+      'NESTOR RAMIREZ': {
+        add:[['2026-11-10','pm',''],['2026-11-20','pm',''],
+             ['2026-10-30','am','MUTUAL'],['2026-11-06','am','MUTUAL'],['2026-11-20','am','MUTUAL']],
+        quitar:[['2026-11-04','pm']],
+        tarifa:{'2026-11-11|pm':1100000,'2026-11-18|pm':1500000,'2026-11-25|pm':1000000},
+        sinExtras:true
       },
+      'JUDITH RIVERA': {
+        quitar:[['2026-11-04','am'],['2026-11-13','am'],['2026-11-13','pm']],
+        tarifa:{'2026-10-30|pm':1150000,'2026-11-04|pm':650000,'2026-11-20|pm':1150000}
+      },
+      'NALIETH ARANA': { tarifa:{'2026-11-17|pm':900000} },
+      'LUIS OVALLE':   { quitar:[['2026-11-11','pm'],['2026-11-25','pm']] },
       'JUAN DE LA VEGA': { add:[['2026-11-27','am','']], quitar:[['2026-11-18','pm']], sinExtras:true },
       'CRISTIAN ACOSTA': { add:[['2026-11-09','pm','']] }
     }
@@ -22823,7 +22833,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-04 · 42';
+  var VER = '2026-12-04 · 43';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
