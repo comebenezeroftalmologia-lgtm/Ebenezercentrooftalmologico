@@ -1102,4 +1102,49 @@ document.addEventListener('click', function(e){
  }catch(e){}
 })();
 </script>
+
+<style>
+.pacsum{display:inline-flex;align-items:center;gap:8px}
+.pacsum b{font-weight:600}
+.pacver{font-size:11.5px;color:#294e9d;background:#eaf0fa;border:1px solid #cfdcf5;border-radius:999px;
+        padding:2px 9px;cursor:pointer;user-select:none;font-weight:600;line-height:1.6}
+.pacver:hover{background:#dde7f7}
+.paclista{margin-top:6px;color:#55637a;font-size:12px;line-height:1.6}
+</style>
+<script>
+/* La relación de pacientes de cada jornada se muestra plegada: en la tabla va «31 pacientes»
+   y un botón «ver» que despliega los nombres. Antes salían los 31 nombres dentro de la celda
+   y era un muro de texto (orden del administrador, 04/12/2026). El dato no se toca: el Excel
+   y el PDF siguen bajando la lista completa. */
+(function(){
+  if(window.__pacPlegar) return; window.__pacPlegar = true;
+  var RE = /^\s*(\d+)\s+pacientes?\s*:\s*([\s\S]+)$/;
+  function plegar(){
+    var tds = document.querySelectorAll('td');
+    for(var i=0;i<tds.length;i++){
+      var td = tds[i];
+      if(td.dataset.pacok) continue;
+      var m = RE.exec(td.textContent||'');
+      if(!m) continue;
+      td.dataset.pacok = '1';
+      var n = m[1], lista = m[2].trim();
+      td.textContent = '';
+      var sum = document.createElement('span'); sum.className='pacsum';
+      var b = document.createElement('b'); b.textContent = n + (n==='1'?' paciente':' pacientes');
+      var bt = document.createElement('span'); bt.className='pacver'; bt.textContent='ver';
+      var div = document.createElement('div'); div.className='paclista'; div.hidden=true; div.textContent=lista;
+      bt.onclick = function(ev){ ev.stopPropagation(); div.hidden = !div.hidden; bt.textContent = div.hidden?'ver':'ocultar'; };
+      sum.appendChild(b); sum.appendChild(bt);
+      td.appendChild(sum); td.appendChild(div);
+    }
+  }
+  function arrancar(){ try{ plegar(); }catch(e){} }
+  if(document.readyState!=='loading') arrancar(); else document.addEventListener('DOMContentLoaded', arrancar);
+  [300,900,2000,4000].forEach(function(t){ setTimeout(arrancar,t); });
+  document.addEventListener('click', function(){ setTimeout(arrancar,120); }, true);
+  document.addEventListener('input', function(){ setTimeout(arrancar,150); }, true);
+  try{ new MutationObserver(function(){ clearTimeout(window.__pacT); window.__pacT=setTimeout(arrancar,80); })
+        .observe(document.body,{childList:true,subtree:true}); }catch(e){}
+})();
+</script>
 </body></html>
