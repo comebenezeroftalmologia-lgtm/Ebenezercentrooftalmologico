@@ -8385,8 +8385,9 @@ function liquidarV4(recs, actos, actosAll){
          Judith 8.800.000 (5.550.000 + 3.250.000 de Mutual), Nalieth 7.650.000, Ovalle 3.250.000,
          Acosta 1.950.000 y De la Vega 1.950.000. */
       'NESTOR RAMIREZ': {
-        add:[['2026-11-10','pm',''],['2026-11-20','pm',''],
-             ['2026-10-30','am','MUTUAL'],['2026-11-06','am','MUTUAL'],['2026-11-20','am','MUTUAL']],
+        /* 04/12/2026: las 3 jornadas de Mutual ya las trae el motor aparte («3 jornada(s) de
+           consulta preanestésica»), así que NO se agregan aquí: se duplicaban. */
+        add:[['2026-11-10','pm',''],['2026-11-20','pm','']],
         quitar:[['2026-11-04','pm']],
         tarifa:{'2026-11-11|pm':1100000,'2026-11-18|pm':1500000,'2026-11-25|pm':1000000},
         sinExtras:true
@@ -22833,7 +22834,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-04 · 43';
+  var VER = '2026-12-04 · 44';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
