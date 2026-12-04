@@ -13994,9 +13994,7 @@ function detalleHTML(d, med, f){
       }
     }catch(e){}
   }
-  if(Math.abs(_aj) >= 1){
-    out.push(`<table style="margin-top:10px"><tr class="trow"><td>Ajustes y acuerdos del mes<div class="obs">lo decidido al revisar y cerrar — ya está dentro del total que se paga</div></td><td class="num" style="font-weight:700;color:${_aj<0?'#b91c1c':'#0f766e'}">${money(_aj)}</td></tr></table>`);
-  }
+  /* 04/12/2026: el renglón de ajustes NO se muestra: el acta enseña el valor, no la corrección. */
   out.push(`<div style="margin-top:16px;padding:14px 18px;background:linear-gradient(135deg,#f0f7f1,#e8f2fb);border:1px solid var(--line);border-radius:10px;display:flex;justify-content:space-between;align-items:center">
     <div style="font-weight:800;font-size:14px">TOTAL A PAGAR${f.emp==='M'?' — MUTUAL SER':f.emp==='O'?' — PYP':''}</div>
     <div style="font-weight:800;font-size:20px">${money(_pagar)}</div></div>`);
@@ -22825,7 +22823,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-04 · 40';
+  var VER = '2026-12-04 · 42';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -23156,111 +23154,36 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
 </script>
 
 <script>
-/* === Médico cambiado DESPUÉS del cierre: su tarjeta muestra el valor nuevo (04/12/2026) ===
+/* === Con el mes cerrado, el tablero muestra lo recalculado (04/12/2026) ===
    Orden del administrador: «en la tarjeta también debe salir los $55.006.893».
-   Con el mes cerrado, CIE.aplicar reemplaza el valor de TODOS los médicos por el del cierre
-   enviado, así que los cambios hechos después no se veían (Patricia: motor $55.006.893,
-   tarjeta $52.837.043). Ahora, el médico que tenga cambios posteriores al cierre conserva
-   su valor recalculado; los demás siguen congelados en el cierre, como estaba. */
+   Antes, con el mes cerrado CIE.aplicar reemplazaba el valor de TODOS los médicos por el del
+   cierre enviado, así que lo que se cambiara después no se veía (Patricia: motor $55.006.893,
+   tarjeta $52.837.043). Ahora el médico que el motor sí calculó conserva su valor recalculado
+   —lo que usted acaba de cambiar se ve de una— y el cierre enviado sigue a la vista en el
+   panel «Estado del cierre del mes», no en la tarjeta del médico.
+   El médico que no está en el recálculo (otra sede, o sin producción) sigue saliendo con lo
+   del cierre, como antes. */
 (function(){
-  var ED = window.__edPostCierre = {};     // médico -> ms del último cambio
-  var CERR = window.__cierreMs = {};       // parte  -> ms del cierre
-  function nrm(x){ return String(x==null?'':x).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim(); }
-  function partesDeSede(sede){
-    if(sede==='Cirugía' || sede==='Cirugia') return ['CIR'];
-    if(sede==='Sede 2') return ['S2'];
-    if(sede==='Sede Principal') return ['S1'];
-    return ['S1','S2','CIR'];
-  }
-  function ms(o){
-    try{
-      if(!o) return 0;
-      if(typeof o==='number') return o;
-      if(o.seconds) return o.seconds*1000;
-      var t = +new Date(o); return isFinite(t)? t : 0;
-    }catch(e){ return 0; }
-  }
-  /* de la clave del ajuste sale el nombre del médico: ITEM|MED|…, ACT|MED|…, ACU|MED|…,
-     NOR|MED|…, REV|fecha|parte|MED, CMPD|fecha|MED|… */
-  function medDeClave(k){
-    var p = String(k||'').split('|'); if(p.length<2) return '';
-    var t = p[0];
-    if(t==='REV') return p[3]||'';
-    if(t==='CMPD') return p[2]||'';
-    if(/^\d/.test(p[1]||'')) return p[2]||'';
-    return p[1]||'';
-  }
-  function nombreReal(n){
-    var q = nrm(n); if(!q) return '';
-    var M = (window.CIE && CIE.med) || null; if(!M) return '';
-    var ks = Object.keys(M);
-    for(var i=0;i<ks.length;i++) if(nrm(ks[i])===q) return ks[i];
-    return '';
-  }
-  async function revisarNube(){
-    try{
-      var per = (typeof nubePeriodoActual==='function') ? (nubePeriodoActual()||'') : '';
-      if(!per || !window.NUBE || !NUBE.leerCierres || !NUBE.leerAjustes) return;
-      var C = await NUBE.leerCierres(per);
-      var arr = Array.isArray(C)? C : (C? Object.keys(C).map(function(k){return C[k];}) : []);
-      arr.forEach(function(c){
-        var pa = String(c.parte||''); if(!pa) return;
-        if(c.confirmada === false) return;
-        var t = ms(c.enviadoEl) || ms(c.actualizado);
-        if(t && (!CERR[pa] || t > CERR[pa])) CERR[pa] = t;
-      });
-      var A = await NUBE.leerAjustes(per);
-      var aj = Array.isArray(A)? A : (A? Object.values(A) : []);
-      aj.forEach(function(a){
-        var t = ms(a.actualizado); if(!t) return;
-        var n = nombreReal(medDeClave(a.clave)); if(!n) return;
-        if(!ED[n] || t > ED[n]) ED[n] = t;
-      });
-    }catch(e){}
-  }
-  window.__edPostRevisar = revisarNube;
-  /* lo que se cambie en esta sesión cuenta de una, sin esperar a la nube */
-  (function(){
-    var t = setInterval(function(){
-      try{
-        if(window.NUBE && NUBE.guardarAjuste && !NUBE.__edPostHook){
-          NUBE.__edPostHook = 1;
-          var o = NUBE.guardarAjuste.bind(NUBE);
-          NUBE.guardarAjuste = function(k,v){
-            try{ var n = nombreReal(medDeClave(k)); if(n) ED[n] = Date.now(); }catch(e){}
-            return o(k,v);
-          };
-          clearInterval(t);
-        }
-      }catch(e){}
-    }, 800);
-    setTimeout(function(){ try{ clearInterval(t); }catch(e){} }, 60000);
-  })();
   var listo = setInterval(function(){
-    if(!window.CIE || typeof CIE.aplicar!=='function' || CIE.aplicar.__edPostOk) return;
+    if(!window.CIE || typeof CIE.aplicar!=='function' || CIE.aplicar.__recalMandaOk) return;
     clearInterval(listo);
     var orig = CIE.aplicar;
     var env = function(datos, sede){
       var antes = {};
       try{ (datos||[]).forEach(function(x){
-        antes[x.m] = {cir:x.cir, cirM:x.cirM, sed:x.sed, sedM:x.sedM, man:x.man, st:x.st, nor:x.nor};
+        var t = Math.round((x.cir||0)+(x.sed||0)+(x.man||0));
+        if(t) antes[x.m] = {cir:x.cir, cirM:x.cirM, sed:x.sed, sedM:x.sedM, man:x.man, st:x.st, nor:x.nor};
       }); }catch(e){}
       var r = orig.call(this, datos, sede);
       try{
-        var ps = partesDeSede(sede), corte = 0;
-        ps.forEach(function(p){ if(CERR[p] && (!corte || CERR[p] < corte)) corte = CERR[p]; });
-        if(corte) (datos||[]).forEach(function(x){
+        (datos||[]).forEach(function(x){
           var a = antes[x.m]; if(!a) return;
-          if(!(ED[x.m] && ED[x.m] > corte)) return;
           x.cir=a.cir; x.cirM=a.cirM; x.sed=a.sed; x.sedM=a.sedM; x.man=a.man; x.st=a.st; x.nor=a.nor;
-          x._recalPost = true;
         });
       }catch(e){}
       return r;
     };
-    env.__edPostOk = 1; CIE.aplicar = env;
-    revisarNube();
-    setTimeout(revisarNube, 15000);
+    env.__recalMandaOk = 1; CIE.aplicar = env;
   }, 700);
   setTimeout(function(){ try{ clearInterval(listo); }catch(e){} }, 90000);
 })();
