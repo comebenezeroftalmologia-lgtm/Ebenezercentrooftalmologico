@@ -20741,6 +20741,25 @@ try{
   }
   window.__armarHonPintar = pintar;
   window.__armarHonSync = async function(){ var c = await sincronizar(); pintar(); return c; };
+  /* ORDEN DEL ADMINISTRADOR (04/12/2026): «deja que si se hace cambio todo quede».
+     Cada corrida DEFINITIVA (corte 3) guarda sola su sede y la sube a la nube, sin
+     tener que apretar «Guardar esta sede». Así, cualquier cambio que se liquide queda
+     guardado para la página de los médicos; armar y subir el archivo sigue igual. */
+  (function(){
+    var _ultimo = null;
+    setInterval(function(){
+      try{
+        if(!window.RESULT || window.RESULT === _ultimo) return;
+        if(!RESULT._datos || !RESULT._datos.length) return;
+        _ultimo = window.RESULT;
+        var sel = document.getElementById('periodoCorte');
+        if(!sel || sel.value !== 'C3') return;
+        var d = recoger(); if(!d) return;
+        var G = leer(); G[d.sede] = d; guardar(G);
+        subirNube(d).then(function(){ try{ pintar(); }catch(e){} }).catch(function(){});
+      }catch(e){}
+    }, 4000);
+  })();
   function pintarYSync(){ try{ pintar(); }catch(e){}
     sincronizar().then(function(c){ if(c){ try{ pintar(); }catch(e){} } }).catch(function(){}); }
   setTimeout(pintarYSync, 1200);
@@ -22836,7 +22855,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-04 · 45';
+  var VER = '2026-12-04 · 46';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
