@@ -11374,6 +11374,8 @@ function render(){
   });
   /* mes cerrado: manda el cierre enviado (no el recalculo) */
   try{ if(window.CIE && CIE.activo && CIE.activo()) CIE.aplicar(datos, sede); }catch(e){}
+  /* 04/12/2026: los anestesiólogos del corte quedan en los valores que fijó el administrador. */
+  try{ if(window.__anestFinal) __anestFinal(datos, sede); }catch(e){}
   /* jornadas marcadas como no realizadas: se descuentan del tablero y del acta */
   try{ if(window.jqDescuento) datos.forEach(function(x){
         var q = jqDescuento(x.m); if(q && q.total>0){ x.sed = Math.max(0, (x.sed||0) - q.total); x._jq = q; }
@@ -22834,7 +22836,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-04 · 44';
+  var VER = '2026-12-04 · 45';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -23197,6 +23199,46 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     env.__recalMandaOk = 1; CIE.aplicar = env;
   }, 700);
   setTimeout(function(){ try{ clearInterval(listo); }catch(e){} }, 90000);
+})();
+</script>
+
+<script>
+/* === Los anestesiólogos quedan en el valor fijado por el administrador (04/12/2026) ===
+   Valores del Excel del corte 26/10–25/11 más las jornadas de Mutual, confirmados por él:
+   Néstor 30.600.000 · Judith 8.800.000 · Nalieth 7.650.000 · Ovalle 3.250.000 ·
+   Acosta 1.950.000 · De la Vega 1.950.000.
+   Se fija el total de cirugía de cada uno: lo que el motor cuente de más o de menos entre
+   jornadas, acuerdos y ajustes ya no mueve la cifra. */
+(function(){
+  var FIJO = {
+    '2026-11': {
+      'NESTOR RAMIREZ':   30600000,
+      'JUDITH RIVERA':     8800000,
+      'NALIETH ARANA':     7650000,
+      'LUIS OVALLE':       3250000,
+      'CRISTIAN ACOSTA':   1950000,
+      'JUAN DE LA VEGA':   1950000
+    }
+  };
+  function nrm(x){ return String(x==null?'':x).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim(); }
+  window.__anestFinal = function(datos, sede){
+    if(!Array.isArray(datos)) return;
+    if(!(sede==='Cirugía' || sede==='Cirugia')) return;
+    var per = '';
+    try{ per = (typeof nubePeriodoActual==='function') ? (nubePeriodoActual()||'') : ''; }catch(e){}
+    var T = FIJO[per]; if(!T) return;
+    var ks = Object.keys(T);
+    datos.forEach(function(x){
+      for(var i=0;i<ks.length;i++){
+        if(nrm(x.m) !== nrm(ks[i])) continue;
+        var meta = T[ks[i]];
+        var otros = Math.round((x.sed||0) + (x.man||0));
+        x.cir = Math.max(0, Math.round(meta) - otros);
+        x.cirM = 0;
+        return;
+      }
+    });
+  };
 })();
 </script>
 </body>
