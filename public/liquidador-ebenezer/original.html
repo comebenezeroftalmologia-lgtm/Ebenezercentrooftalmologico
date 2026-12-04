@@ -13979,9 +13979,27 @@ function detalleHTML(d, med, f){
   }
   granTotal+=tm;
   out.push(`<div style="margin-top:10px"><a href="#" onclick="acAbrir('${med.replace(/'/g,"\\'")}',null,null,0);return false" style="font-size:12.5px;color:var(--brand);font-weight:600">＋ Agregar un servicio que no está (posquirúrgico de otro médico, paciente extra, jornada, descuento…)</a></div>`);
+  /* ARREGLO 04/12/2026 (orden del administrador: «si yo hago cambios debe verse de una»):
+     el pie del acta sumaba solo los renglones de las secciones, sin los ajustes y acuerdos
+     del mes, y por eso quedaba distinto del total que de verdad se paga (el de la tarjeta
+     de arriba y el del cierre): Patricia salía $55.006.893 abajo y $52.837.043 arriba.
+     Ahora el pie usa el total real y deja el ajuste a la vista como un renglón más. */
+  let _pagar = granTotal, _aj = 0;
+  if(!f.emp){
+    try{
+      const _R = pdfFilasMedico(med);
+      if(_R && isFinite(_R.total)){
+        _pagar = Math.round(_R.total);
+        _aj = _pagar - Math.round(granTotal);
+      }
+    }catch(e){}
+  }
+  if(Math.abs(_aj) >= 1){
+    out.push(`<table style="margin-top:10px"><tr class="trow"><td>Ajustes y acuerdos del mes<div class="obs">lo decidido al revisar y cerrar — ya está dentro del total que se paga</div></td><td class="num" style="font-weight:700;color:${_aj<0?'#b91c1c':'#0f766e'}">${money(_aj)}</td></tr></table>`);
+  }
   out.push(`<div style="margin-top:16px;padding:14px 18px;background:linear-gradient(135deg,#f0f7f1,#e8f2fb);border:1px solid var(--line);border-radius:10px;display:flex;justify-content:space-between;align-items:center">
     <div style="font-weight:800;font-size:14px">TOTAL A PAGAR${f.emp==='M'?' — MUTUAL SER':f.emp==='O'?' — PYP':''}</div>
-    <div style="font-weight:800;font-size:20px">${money(granTotal)}</div></div>`);
+    <div style="font-weight:800;font-size:20px">${money(_pagar)}</div></div>`);
   return out.join('');
 }
 
@@ -22807,7 +22825,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-04 · 38';
+  var VER = '2026-12-04 · 39';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
