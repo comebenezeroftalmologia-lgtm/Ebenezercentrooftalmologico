@@ -22807,7 +22807,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-03 · 37';
+  var VER = '2026-12-04 · 38';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -23068,6 +23068,72 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       }).catch(function(){});
     }catch(e){}
   }, 1500);
+})();
+</script>
+
+<script>
+/* === Un cambio en el acta se ve ARRIBA de una (04/12/2026) ===
+   Pedido del administrador: «en cirugía subió Patricia; si yo hago cambios debe verse de una».
+   El total del acta suma en vivo, pero el tablero de arriba se quedaba con la última corrida
+   hasta que alguien apretara ⚡ Liquidar. Aquí, apenas se guarda un cambio del acta
+   (valor manual, «este no se paga», cancelar, o un acuerdo agregado/borrado), se marca el
+   tablero como desactualizado y se vuelve a liquidar solo, con una espera corta para no
+   correr el motor en cada tecla. No calcula nada aparte: usa el mismo ⚡ Liquidar. */
+(function(){
+  var TIEMPO = 1500, t = null, corriendo = false;
+  function btn(){ return document.getElementById('btnCalc'); }
+  function marcar(on){
+    try{
+      var sr = document.getElementById('sec-resumen'); if(!sr) return;
+      var a = document.getElementById('avisoRecalc');
+      if(!on){ if(a) a.remove(); return; }
+      if(!a){
+        a = document.createElement('div'); a.id='avisoRecalc';
+        a.style.cssText='margin:8px 0;padding:8px 12px;border:1px solid #f0d58a;background:#fdf6e3;border-radius:8px;font-size:12.5px;font-weight:600;color:#8a6d1f';
+        sr.insertBefore(a, sr.firstElementChild);
+      }
+      a.textContent = '⏳ Recalculando con su cambio…';
+    }catch(e){}
+  }
+  function correr(){
+    var b = btn();
+    if(!b || b.disabled || corriendo){ return; }
+    corriendo = true; marcar(true);
+    var ref = window.RESULT;
+    try{ b.click(); }catch(e){ corriendo=false; marcar(false); return; }
+    var t0 = Date.now();
+    var espera = setInterval(function(){
+      if(window.RESULT !== ref && window.RESULT && window.RESULT._datos){
+        clearInterval(espera); corriendo=false; marcar(false);
+      }else if(Date.now()-t0 > 120000){
+        clearInterval(espera); corriendo=false; marcar(false);
+      }
+    }, 400);
+  }
+  window.__recalcPronto = function(){
+    if(t) clearTimeout(t);
+    marcar(true);
+    t = setTimeout(function(){ t=null; correr(); }, TIEMPO);
+  };
+  var NOMBRES = ['setManual','manNoPaga','manCancelar','acGuardar'];
+  var listo = setInterval(function(){
+    var hechos = 0;
+    NOMBRES.forEach(function(n){
+      var f = window[n];
+      if(typeof f === 'function' && !f.__recalcOk){
+        var orig = f;
+        var env = function(){
+          var r = orig.apply(this, arguments);
+          try{ window.__recalcPronto(); }catch(e){}
+          return r;
+        };
+        env.__recalcOk = 1; window[n] = env;
+      }
+      if(window[n] && window[n].__recalcOk) hechos++;
+    });
+    if(hechos === NOMBRES.length) clearInterval(listo);
+  }, 800);
+  setTimeout(function(){ try{ clearInterval(listo); }catch(e){} }, 60000);
 })();
 </script>
 </body>
