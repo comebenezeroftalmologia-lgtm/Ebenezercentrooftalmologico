@@ -20591,9 +20591,40 @@ try{
       try{ R = pdfFilasMedico(x.m); }catch(e){ R = null; }
       if(!R) return;
       var t = Math.round(R.total||0);
-      var f = (R.filas||[]).filter(function(r){ return Math.round(r.v||0) !== 0; })
-        .map(function(r){ return [sede, String(r.f||""), String(r.emp||""), String(r.ufx||r.tipo||""),
-                                  String(r.pac||""), String(r.det||""), Math.round(r.v||0)]; });
+      /* 05/12/2026 (orden del administrador): lo de Mutual sale como SEDE 2, con la jornada
+         en su fecha y sus pacientes debajo — igual que quedó revisado en el link. */
+      var f = [];
+      (R.filas||[]).forEach(function(r){
+        if(Math.round(r.v||0) === 0) return;
+        var det = String(r.det||""), emp = String(r.emp||"");
+        var esMut = /consulta preanest/i.test(det) && (/mutual/i.test(det+" "+emp) || emp==="MUTUAL SER");
+        var esDia = /^\s*(lunes|martes|mi\u00e9rcoles|miercoles|jueves|viernes|s\u00e1bado|sabado|domingo)\s*$/i.test(det);
+        if(sede === "Cirug\u00eda" && (esMut || esDia)){
+          var lst = (r.lista||[]).filter(function(x){ return x && x.f; });
+          var sumL = lst.reduce(function(a,x){ return a + Math.round(x.v||0); }, 0);
+          var pacsDe = function(xx){ return (xx.actos||[]).map(function(a2){
+            return ["Sede 2", String(a2.f||xx.f||r.f||""), "MUTUAL SER", "PACIENTE", String(a2.pac||a2.paciente||""),
+                    ((a2.hora||a2.h)? (a2.hora||a2.h)+" \u00b7 " : "")+String(a2.proc||a2.detalle||a2.det||""), 0]; }); };
+          if(lst.length && sumL === Math.round(r.v||0)){
+            lst.forEach(function(x){
+              f.push(["Sede 2", String(x.f||""), "MUTUAL SER", "JORNADA", "",
+                      "Jornada de consulta preanest\u00e9sica Mutual"+((x.actos||[]).length? " \u00b7 "+(x.actos||[]).length+" pacientes":""), Math.round(x.v||0)]);
+              pacsDe(x).forEach(function(pr){ f.push(pr); });
+            });
+          } else {
+            f.push(["Sede 2", String(r.f||""), "MUTUAL SER", "JORNADA", String(r.pac||""),
+                    (esDia? "Jornada de consulta preanest\u00e9sica Mutual \u2014 "+det : det), Math.round(r.v||0)]);
+            var vistos={};
+            (r.actos||[]).concat((r.lista||[]).reduce(function(a,x){ return a.concat(x.actos||[]); },[])).forEach(function(a2){
+              var kk=String(a2.pac||a2.paciente||'')+'|'+String(a2.f||''); if(!kk.replace(/\|/g,'')||vistos[kk])return; vistos[kk]=1;
+              f.push(["Sede 2", String(a2.f||r.f||""), "MUTUAL SER", "PACIENTE", String(a2.pac||a2.paciente||""),
+                      ((a2.hora||a2.h)? (a2.hora||a2.h)+" \u00b7 ":"")+String(a2.proc||a2.detalle||a2.det||""), 0]);
+            });
+          }
+          return;
+        }
+        f.push([sede, String(r.f||""), emp, String(r.ufx||r.tipo||""), String(r.pac||""), det, Math.round(r.v||0)]);
+      });
       (R.cierres||[]).forEach(function(c){
         f.push([sede, "", (c.mut?"MUTUAL SER":""), String(c.uf||""), "", String(c.txt||"Ajuste"), Math.round(c.v||0)]);
       });
@@ -20611,12 +20642,22 @@ try{
     SEDES.forEach(function(s){
       var g = G[s]; if(!g) return;
       meta.push({sede:s, total:Math.round(g.total||0), por:g.por||"", el:g.el||""});
+      var corrido = 0;
       Object.keys(g.medicos||{}).forEach(function(m){
         var d = medicos[m] = medicos[m] || {t:0, s:{}, f:[]};
-        d.s[s] = Math.round(g.medicos[m].t||0);
-        d.t += Math.round(g.medicos[m].t||0);
+        var t = Math.round(g.medicos[m].t||0);
+        /* lo re-etiquetado como Sede 2 (Mutual) sale de esta sede y entra a Sede 2 */
+        var rel = (g.medicos[m].f||[]).reduce(function(a,r){ return a + ((r[0]!==s)? Math.round(r[6]||0) : 0); }, 0);
+        if(rel){ d.s["Sede 2"] = (d.s["Sede 2"]||0) + rel; corrido += rel; }
+        if(t - rel) d.s[s] = (d.s[s]||0) + (t - rel);
+        d.t += t;
         d.f = d.f.concat(g.medicos[m].f||[]);
       });
+      if(corrido){
+        meta[meta.length-1].total -= corrido;
+        var m2 = null; meta.forEach(function(x){ if(x.sede==="Sede 2") m2 = x; });
+        if(m2) m2.total += corrido; else meta.push({sede:"Sede 2", total:corrido, por:g.por||"", el:g.el||""});
+      }
     });
     Object.keys(medicos).forEach(function(m){
       if(!medicos[m].t && !(medicos[m].f||[]).length) delete medicos[m];
@@ -20638,26 +20679,20 @@ try{
     return malos;
   }
 
-  async function bajar(){
+  async function armarHTML(){
     var G = leer();
     var hay = SEDES.filter(function(s){ return !!G[s]; });
-    if(!hay.length){ alert("Primero guarde al menos una sede."); return; }
+    if(!hay.length) return {motivo:"sin sedes guardadas"};
     var datos = construir(G);
-    var malos = revisar(datos);
-    if(malos.length){
-      var txt = malos.slice(0,6).map(function(x){ return "· "+x.med+": total "+mny(x.total)+", renglones "+mny(x.filas)+", sedes "+mny(x.sedes); }).join("\n");
-      if(!confirm("Hay "+malos.length+" médico(s) donde el detalle no suma el total:\n\n"+txt+"\n\n¿Armar la página de todos modos?")) return;
-    }
     var html;
     try{
       var r = await fetch("/honorarios?plantilla="+Date.now(), {cache:"no-store"});
       html = await r.text();
-    }catch(e){ alert("No se pudo traer la página actual: "+(e.message||e)); return; }
-
+    }catch(e){ return {motivo:"no se pudo traer la página: "+(e.message||e)}; }
     var ini = html.indexOf('id="datos"');
-    if(ini < 0){ alert("La página de los médicos cambió de forma: no se halló el bloque de datos. Avíseme."); return; }
-    var a = html.indexOf(">", ini); if(a < 0){ alert("No se pudo leer el bloque de datos."); return; }
-    var b = html.indexOf("<\/" + "script>", a); if(b < 0){ alert("No se pudo leer el bloque de datos."); return; }
+    if(ini < 0) return {motivo:"la página cambió de forma"};
+    var a = html.indexOf(">", ini); if(a < 0) return {motivo:"bloque de datos ilegible"};
+    var b = html.indexOf("<\/" + "script>", a); if(b < 0) return {motivo:"bloque de datos ilegible"};
     /* La página guarda los cortes publicados (filtro de meses): se AGREGA el corte nuevo
        sin borrar los anteriores. Se conservan los últimos 6. */
     var viejo=null; try{ viejo=JSON.parse(html.slice(a+1, b)); }catch(e){}
@@ -20671,7 +20706,21 @@ try{
     cortes[kN]=datos;
     var ks=Object.keys(cortes).sort();
     while(ks.length>6){ delete cortes[ks[0]]; ks.shift(); }
-    var nuevo = html.slice(0, a+1) + JSON.stringify({cortes:cortes, actual:kN}) + html.slice(b);
+    var datosStr = JSON.stringify({cortes:cortes, actual:kN});
+    var nuevo = html.slice(0, a+1) + datosStr + html.slice(b);
+    return {html:nuevo, datos:datosStr, hay:hay, datosObj:datos};
+  }
+  window.__armarHonHTML = armarHTML;
+
+  async function bajar(){
+    var A0 = await armarHTML();
+    if(!A0 || !A0.html){ alert("No se pudo armar la página: "+((A0&&A0.motivo)||"?")); return; }
+    var malos = revisar(A0.datosObj);
+    if(malos.length){
+      var txt = malos.slice(0,6).map(function(x){ return "· "+x.med+": total "+mny(x.total)+", renglones "+mny(x.filas)+", sedes "+mny(x.sedes); }).join("\n");
+      if(!confirm("Hay "+malos.length+" médico(s) donde el detalle no suma el total:\n\n"+txt+"\n\n¿Armar la página de todos modos?")) return;
+    }
+    var nuevo = A0.html, hay = A0.hay, datos = A0.datosObj;
 
     var A = document.createElement("a");
     A.href = URL.createObjectURL(new Blob([nuevo], {type:"text/html"}));
@@ -20756,7 +20805,9 @@ try{
         if(!sel || sel.value !== 'C3') return;
         var d = recoger(); if(!d) return;
         var G = leer(); G[d.sede] = d; guardar(G);
-        subirNube(d).then(function(){ try{ pintar(); }catch(e){} }).catch(function(){});
+        subirNube(d).then(function(){ try{ pintar(); }catch(e){}
+          try{ if(window.__pubGitPronto) window.__pubGitPronto(); }catch(e){}
+        }).catch(function(){});
       }catch(e){}
     }, 4000);
   })();
@@ -22855,7 +22906,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-04 · 46';
+  var VER = '2026-12-05 · 47';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -23257,6 +23308,66 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
         return;
       }
     });
+  };
+})();
+</script>
+
+<script>
+/* === El link se sube solo a GitHub (05/12/2026) ===
+   Orden del administrador: «el link debe quedar automático». Con la llave guardada en la
+   nube (config/github, solo usuarios con sesión), después de cada liquidación definitiva
+   que cambie algo, el liquidador arma la página de los médicos y la sube al repositorio
+   él mismo. Si lo que se armaría es idéntico a lo publicado, no sube nada. */
+(function(){
+  if(window.__pubGit) return; window.__pubGit = true;
+  var ocupado = false, timer = null;
+  function b64(str){
+    var bytes = new TextEncoder().encode(str), bin = "", CH = 0x8000;
+    for(var i=0;i<bytes.length;i+=CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i+CH));
+    return btoa(bin);
+  }
+  async function conf(){
+    try{ var d = await FB.getDoc(FB.doc(NUBE.db,"config","github")); return d.exists()? d.data() : null; }
+    catch(e){ return null; }
+  }
+  window.__pubGitPronto = function(){
+    if(timer) clearTimeout(timer);
+    timer = setTimeout(function(){ timer = null; window.__pubGitAhora(); }, 90000);
+  };
+  window.__pubGitAhora = async function(){
+    if(ocupado) return "ocupado";
+    ocupado = true;
+    try{
+      if(!(window.NUBE && NUBE.puede && NUBE.puede())) return "sin sesión";
+      var C = await conf(); if(!C || !C.token || !C.repo) return "sin llave";
+      try{ if(window.__armarHonSync) await window.__armarHonSync(); }catch(e){}
+      var A = window.__armarHonHTML ? await window.__armarHonHTML() : null;
+      if(!A || !A.html) return "sin página: "+((A&&A.motivo)||"?");
+      try{
+        var viva = await fetch("/honorarios?v="+Date.now(), {cache:"no-store"}).then(function(r){ return r.text(); });
+        var va = viva.indexOf('id="datos"');
+        if(va >= 0){
+          var v1 = viva.indexOf(">", va)+1, v2 = viva.indexOf("<\/"+"script>", v1);
+          if(viva.slice(v1, v2) === A.datos) return "sin cambios";
+        }
+      }catch(e){}
+      var H = {"Authorization":"Bearer "+C.token, "Accept":"application/vnd.github+json", "Content-Type":"application/json"};
+      var base = "https://api.github.com/repos/"+C.repo;
+      var ref = await fetch(base+"/git/ref/heads/"+(C.rama||"main"), {headers:H}).then(function(r){ return r.json(); });
+      var head = ref.object && ref.object.sha; if(!head) return "no se pudo leer la rama";
+      var com = await fetch(base+"/git/commits/"+head, {headers:H}).then(function(r){ return r.json(); });
+      var blob = await fetch(base+"/git/blobs", {method:"POST", headers:H, body:JSON.stringify({content:b64(A.html), encoding:"base64"})}).then(function(r){ return r.json(); });
+      if(!blob.sha) return "no se pudo subir el contenido";
+      var tree = await fetch(base+"/git/trees", {method:"POST", headers:H, body:JSON.stringify({base_tree:com.tree.sha, tree:[{path:(C.ruta||"public/honorarios/index.html"), mode:"100644", type:"blob", sha:blob.sha}]})}).then(function(r){ return r.json(); });
+      if(!tree.sha) return "no se pudo armar el árbol";
+      var nc = await fetch(base+"/git/commits", {method:"POST", headers:H, body:JSON.stringify({message:"honorarios: actualizado solo desde el liquidador", tree:tree.sha, parents:[head]})}).then(function(r){ return r.json(); });
+      if(!nc.sha) return "no se pudo crear el commit";
+      var up = await fetch(base+"/git/refs/heads/"+(C.rama||"main"), {method:"PATCH", headers:H, body:JSON.stringify({sha:nc.sha})});
+      if(!up.ok) return "no se pudo mover la rama ("+up.status+")";
+      try{ if(NUBE.audit) NUBE.audit({accion:"LINK ACTUALIZADO SOLO", periodo:(typeof nubePeriodoActual==="function"? nubePeriodoActual():"")||"—", parte:"", detalle:"commit "+nc.sha.slice(0,7)}); }catch(e){}
+      return "publicado "+nc.sha.slice(0,7);
+    }catch(e){ return "error: "+(e.message||e);
+    }finally{ ocupado = false; }
   };
 })();
 </script>
