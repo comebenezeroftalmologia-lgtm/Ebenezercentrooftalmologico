@@ -20594,6 +20594,32 @@ try{
       /* 05/12/2026 (orden del administrador): lo de Mutual sale como SEDE 2, con la jornada
          en su fecha y sus pacientes debajo — igual que quedó revisado en el link. */
       var f = [];
+      /* pacientes de la consulta preanestésica Mutual, desde la liquidación en memoria */
+      var PRE = {porDia:{}, todos:[]};
+      try{
+        var _pm = (window.RESULT && RESULT.porMedico && RESULT.porMedico[x.m]) || null;
+        if(_pm) ["cir","sede"].forEach(function(bl){
+          Object.keys(_pm[bl]||{}).forEach(function(k){
+            var g0=_pm[bl][k];
+            var d0=String((g0&&g0.servicio)||"")+" "+String((g0&&g0.detalle)||"");
+            if(!/consulta preanest/i.test(d0)) return;
+            ((g0&&g0.recs)||[]).forEach(function(fl){
+              var dd=String(fl.det||fl.detalle||"");
+              if(!/preanest/i.test(dd) && !/preanest/i.test(d0)) return;
+              (fl.lista||[]).forEach(function(e0){
+                var ff=String(e0.f||"").slice(0,10);
+                (e0.actos||[]).forEach(function(a2){
+                  var pr={f:ff||String(a2.f||"").slice(0,10), pac:String(a2.pac||a2.paciente||""), h:String(a2.hora||a2.h||""), det:String(a2.proc||a2.detalle||a2.det||""), g:a2.g};
+                  if(!pr.pac) return;
+                  if(a2.g && a2.g!=="M") return;
+                  (PRE.porDia[pr.f]=PRE.porDia[pr.f]||[]).push(pr); PRE.todos.push(pr);
+                });
+              });
+            });
+          });
+        });
+      }catch(e){}
+      function pacFila(pr){ return ["Sede 2", pr.f, "MUTUAL SER", "PACIENTE", pr.pac, (pr.h? pr.h+" \u00b7 ":"")+pr.det, 0]; }
       (R.filas||[]).forEach(function(r){
         if(Math.round(r.v||0) === 0) return;
         var det = String(r.det||""), emp = String(r.emp||"");
@@ -20614,6 +20640,7 @@ try{
           } else {
             f.push(["Sede 2", String(r.f||""), "MUTUAL SER", "JORNADA", String(r.pac||""),
                     (esDia? "Jornada de consulta preanest\u00e9sica Mutual \u2014 "+det : det), Math.round(r.v||0)]);
+            (PRE.porDia[String(r.f||"").slice(0,10)]||[]).forEach(function(pr){ f.push(pacFila(pr)); });
             var vistos={};
             (r.actos||[]).concat((r.lista||[]).reduce(function(a,x){ return a.concat(x.actos||[]); },[])).forEach(function(a2){
               var kk=String(a2.pac||a2.paciente||'')+'|'+String(a2.f||''); if(!kk.replace(/\|/g,'')||vistos[kk])return; vistos[kk]=1;
@@ -20626,7 +20653,14 @@ try{
         f.push([sede, String(r.f||""), emp, String(r.ufx||r.tipo||""), String(r.pac||""), det, Math.round(r.v||0)]);
       });
       (R.cierres||[]).forEach(function(c){
-        f.push([sede, "", (c.mut?"MUTUAL SER":""), String(c.uf||""), "", String(c.txt||"Ajuste"), Math.round(c.v||0)]);
+        var tx = String(c.txt||"Ajuste");
+        if(sede === "Cirug\u00eda" && /consulta preanest/i.test(tx) && /mutual/i.test(tx)){
+          f.push(["Sede 2", "", "MUTUAL SER", "JORNADA", "", tx, Math.round(c.v||0)]);
+          var vis={};
+          PRE.todos.forEach(function(pr){ var kk=pr.pac+"|"+pr.f; if(vis[kk]) return; vis[kk]=1; f.push(pacFila(pr)); });
+          return;
+        }
+        f.push([sede, "", (c.mut?"MUTUAL SER":""), String(c.uf||""), "", tx, Math.round(c.v||0)]);
       });
       if(!t && !f.length) return;
       med[x.m] = {t:t, f:f};
@@ -22906,7 +22940,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-05 · 47';
+  var VER = '2026-12-05 · 48';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
