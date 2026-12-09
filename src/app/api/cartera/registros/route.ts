@@ -383,7 +383,7 @@ async function anotar(
   entidad: "factura" | "glosa" | "pendiente",
   entidadId: string,
   facturaNumero: string | null,
-  accion: "CREAR" | "EDITAR" | "CAMBIO_ESTADO" | "CLASIFICAR" | "IMPORTAR",
+  accion: "CREAR" | "EDITAR" | "CAMBIO_ESTADO" | "CLASIFICAR" | "ELIMINAR" | "IMPORTAR",
   detalle: Fila,
   userId: string | null,
   userNombre: string | null
@@ -434,7 +434,7 @@ export async function GET() {
   const db = createServiceClient();
   await sanearCatalogosEnBD(db);
 
-  const [facturas, glosas, pendientes, causales, empresasCat, responsablesCat] = await Promise.all([
+  const [facturas, glosas, pendientes, , empresasCat, responsablesCat] = await Promise.all([
     db.from("cf_facturas").select(
       "id, numero, anio, periodo, fecha_elaboracion, fecha_radicacion, fecha_anulacion, " +
       "valor_radicado, copagos, valor_glosa_devolucion, estado, motivo_anulacion_texto, rips, " +
@@ -891,6 +891,49 @@ export async function GET() {
     anios: unicos(filasGlosa.map((g) => g.anio)),
   };
 
+  let eliminados: {
+    id: string;
+    entidad: string;
+    factura: string;
+    empresa: string;
+    valor: number;
+    descripcion: string;
+    razon: string;
+    eliminadoPor: string;
+    fechaEliminacion: string;
+  }[] = [];
+  try {
+    const histRes = await db
+      .from("cf_historial")
+      .select("id, entidad, factura_numero, detalle, user_nombre, created_at")
+      .eq("accion", "ELIMINAR")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    eliminados = ((histRes.data || []) as unknown as Fila[]).map((h) => {
+      const det =
+        h.detalle && typeof h.detalle === "object" && !Array.isArray(h.detalle)
+          ? (h.detalle as Record<string, unknown>)
+          : {};
+      return {
+        id: String(h.id || ""),
+        entidad: strLimpio(det.entidad || h.entidad),
+        factura: strLimpio(h.factura_numero || det.factura),
+        empresa: strLimpio(det.empresa),
+        valor: Number(det.valorGlosado ?? det.valorFacturado ?? det.valorServicio ?? 0) || 0,
+        descripcion:
+          strLimpio(det.motivoGlosa) ||
+          strLimpio(det.descripcion) ||
+          strLimpio(det.paciente) ||
+          "",
+        razon: strLimpio(det.razon),
+        eliminadoPor: strLimpio(h.user_nombre) || "Usuario",
+        fechaEliminacion: strLimpio(h.created_at),
+      };
+    });
+  } catch {
+    eliminados = [];
+  }
+
   return NextResponse.json({
     ok: true,
     origen: "base de datos",
@@ -900,6 +943,7 @@ export async function GET() {
     legalizadas,
     glosas: filasGlosa,
     pendientes: filasPendiente,
+    eliminados,
   });
 }
 
@@ -967,7 +1011,7 @@ export async function POST(request: Request) {
       });
     }
 
-    // ---- eliminar un registro individual (glosa, anulada/legalizada o pendiente) ----
+    // ---- eliminar un registro individual exigiendo y registrando la razón ----
     if (accion === "ELIMINAR") {
       const idBorrar = strLimpio(fila.id).trim();
       if (!idBorrar) {
@@ -976,16 +1020,36 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      const razon = strLimpio(fila.razon ?? fila.motivoEliminacion).trim();
+      if (!razon) {
+        return NextResponse.json(
+          { ok: false, error: "Debes escribir la razón por la que se elimina este registro." },
+          { status: 400 }
+        );
+      }
+
       if (entidad === "glosas") {
         const { data: gPrev } = await db
           .from("cf_glosas")
-          .select("id, factura_id")
+          .select(
+            "id, factura_id, tipo, motivo_codigo, motivo_texto, valor_glosado, valor_aceptado, estado, nota_credito, " +
+            "cf_facturas(id, numero, estado, valor_radicado, empresa_nombre_original, cf_empresas(nombre))"
+          )
           .eq("id", idBorrar)
           .maybeSingle();
+
+        const gRow = (gPrev || {}) as unknown as Fila;
+        const factRel = (gRow.cf_facturas as Fila | null) || {};
+        const numFactPrev = strLimpio(factRel.numero) || null;
+        const empPrev =
+          strLimpio((factRel.cf_empresas as Fila | null)?.nombre) ||
+          strLimpio(factRel.empresa_nombre_original) ||
+          "";
+
         const { error: errDelG } = await db.from("cf_glosas").delete().eq("id", idBorrar);
         if (errDelG) throw new Error(errDelG.message);
 
-        const fIdPadre = gPrev?.factura_id ? String(gPrev.factura_id) : "";
+        const fIdPadre = gRow.factura_id ? String(gRow.factura_id) : "";
         if (fIdPadre) {
           const [{ count: cantGlosasRest }, { count: cantPendRest }, { data: factPadre }] =
             await Promise.all([
@@ -1004,32 +1068,111 @@ export async function POST(request: Request) {
             await db.from("cf_facturas").update({ reemplaza_a_id: null }).eq("reemplaza_a_id", fIdPadre);
             await db.from("cf_facturas").delete().eq("id", fIdPadre);
           }
-          await anotar(
-            db,
-            "glosa",
-            idBorrar,
-            factPadre?.numero ? String(factPadre.numero) : null,
-            "EDITAR",
-            { operacion: "ELIMINAR_GLOSA" },
-            uid,
-            unombre
-          );
         }
+
+        await anotar(
+          db,
+          "glosa",
+          idBorrar,
+          numFactPrev,
+          "ELIMINAR",
+          {
+            operacion: "ELIMINAR_GLOSA",
+            entidad: "glosas",
+            razon,
+            factura: numFactPrev || "",
+            empresa: empPrev,
+            valorFacturado: Number(factRel.valor_radicado || 0),
+            valorGlosado: Number(gRow.valor_glosado || 0),
+            motivoCodigo: strLimpio(gRow.motivo_codigo),
+            motivoGlosa: strLimpio(gRow.motivo_texto),
+            estado: strLimpio(gRow.estado),
+            notaCredito: strLimpio(gRow.nota_credito),
+          },
+          uid,
+          unombre
+        );
         return NextResponse.json({ ok: true, eliminado: idBorrar });
       }
 
       if (entidad === "anuladas" || entidad === "legalizadas") {
+        const { data: fPrev } = await db
+          .from("cf_facturas")
+          .select("id, numero, valor_radicado, estado, motivo_anulacion_texto, empresa_nombre_original, cf_empresas(nombre)")
+          .eq("id", idBorrar)
+          .maybeSingle();
+        const fRow = (fPrev || {}) as unknown as Fila;
+        const numF = strLimpio(fRow.numero) || null;
+        const empF =
+          strLimpio((fRow.cf_empresas as Fila | null)?.nombre) ||
+          strLimpio(fRow.empresa_nombre_original) ||
+          "";
+
         await db.from("cf_facturas").update({ reemplaza_a_id: null }).eq("reemplaza_a_id", idBorrar);
         await db.from("cf_pendientes_facturar").update({ factura_id: null }).eq("factura_id", idBorrar);
         await db.from("cf_glosas").delete().eq("factura_id", idBorrar);
         const { error: errDelF } = await db.from("cf_facturas").delete().eq("id", idBorrar);
         if (errDelF) throw new Error(errDelF.message);
+
+        await anotar(
+          db,
+          "factura",
+          idBorrar,
+          numF,
+          "ELIMINAR",
+          {
+            operacion: "ELIMINAR_FACTURA_ANULADA",
+            entidad,
+            razon,
+            factura: numF || "",
+            empresa: empF,
+            valorFacturado: Number(fRow.valor_radicado || 0),
+            motivoGlosa: strLimpio(fRow.motivo_anulacion_texto),
+            estado: strLimpio(fRow.estado),
+          },
+          uid,
+          unombre
+        );
         return NextResponse.json({ ok: true, eliminado: idBorrar });
       }
 
       if (entidad === "pendientes") {
+        const { data: pPrev } = await db
+          .from("cf_pendientes_facturar")
+          .select("id, paciente_nombre, cups, descripcion, valor_servicio, estado, observaciones, empresa_nombre_original, cf_empresas(nombre)")
+          .eq("id", idBorrar)
+          .maybeSingle();
+        const pRow = (pPrev || {}) as unknown as Fila;
+        const empP =
+          strLimpio((pRow.cf_empresas as Fila | null)?.nombre) ||
+          strLimpio(pRow.empresa_nombre_original) ||
+          "";
+        const facAsoc = extraerFacturasFcoe(strLimpio(pRow.observaciones))[0] || null;
+
         const { error: errDelP } = await db.from("cf_pendientes_facturar").delete().eq("id", idBorrar);
         if (errDelP) throw new Error(errDelP.message);
+
+        await anotar(
+          db,
+          "pendiente",
+          idBorrar,
+          facAsoc,
+          "ELIMINAR",
+          {
+            operacion: "ELIMINAR_PENDIENTE",
+            entidad: "pendientes",
+            razon,
+            factura: facAsoc || "",
+            empresa: empP,
+            paciente: strLimpio(pRow.paciente_nombre),
+            cups: strLimpio(pRow.cups),
+            descripcion: strLimpio(pRow.descripcion),
+            valorServicio: Number(pRow.valor_servicio || 0),
+            estado: strLimpio(pRow.estado),
+          },
+          uid,
+          unombre
+        );
         return NextResponse.json({ ok: true, eliminado: idBorrar });
       }
 

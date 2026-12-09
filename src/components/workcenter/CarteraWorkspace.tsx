@@ -197,6 +197,25 @@ type SismaFacturaCruce = {
   saldo: number;
 };
 
+type EliminadoCartera = {
+  id: string;
+  entidad: string;
+  factura: string;
+  empresa: string;
+  valor: number;
+  descripcion: string;
+  razon: string;
+  eliminadoPor: string;
+  fechaEliminacion: string;
+};
+
+const RAZONES_ELIMINACION_RAPIDAS = [
+  "Registro duplicado",
+  "Error de digitación o carga",
+  "No corresponde a glosa / factura",
+  "Corregido o reemplazado en otro registro",
+];
+
 type Causal = { codigo: string; familia: string; nombre: string };
 type Catalogos = {
   empresas: string[];
@@ -359,7 +378,8 @@ export function CarteraWorkspace({
   const [soloSinValores, setSoloSinValores] = useState(false);
   const [soloPendientesLlenar, setSoloPendientesLlenar] = useState(false);
 
-  const [vista, setVista] = useState<"cuadricula" | "anuladas" | "pendientes" | "resumen">("cuadricula");
+  const [eliminados, setEliminados] = useState<EliminadoCartera[]>([]);
+  const [vista, setVista] = useState<"cuadricula" | "anuladas" | "pendientes" | "eliminados" | "resumen">("cuadricula");
   const [guardando, setGuardando] = useState<string | null>(null);
   const [guardado, setGuardado] = useState<string | null>(null);
   const [fichaDe, setFichaDe] = useState<string | null>(null);
@@ -376,6 +396,7 @@ export function CarteraWorkspace({
     titulo: string;
     detalle: string;
   } | null>(null);
+  const [razonEliminar, setRazonEliminar] = useState("");
 
   const traer = useCallback(async () => {
     setCargando(true);
@@ -449,6 +470,7 @@ export function CarteraWorkspace({
       setGlosas(listaGlosas);
       setAnuladas((j.anuladas || []) as Anulada[]);
       setPendientes((j.pendientes || []) as PendienteWc[]);
+      setEliminados(Array.isArray(j.eliminados) ? (j.eliminados as EliminadoCartera[]) : []);
       if (j.catalogos) setCat({ ...VACIO, ...(j.catalogos as Catalogos) });
     } catch (e) {
       setFallo(e instanceof Error ? e.message : "Sin conexión con la base.");
@@ -460,6 +482,10 @@ export function CarteraWorkspace({
   useEffect(() => {
     void traer();
   }, [traer]);
+
+  useEffect(() => {
+    setRazonEliminar("");
+  }, [eliminarItem?.id]);
 
   useEffect(() => {
     let vivo = true;
@@ -1203,6 +1229,9 @@ export function CarteraWorkspace({
         <Pestana activa={vista === "anuladas"} onClick={() => setVista("anuladas")}>
           Facturas anuladas ({anuladasVisibles.length})
         </Pestana>
+        <Pestana activa={vista === "eliminados"} onClick={() => setVista("eliminados")}>
+          Eliminados ({eliminados.length})
+        </Pestana>
         <Pestana activa={vista === "resumen"} onClick={() => setVista("resumen")}>
           Resumen normativo y defensa
         </Pestana>
@@ -1498,7 +1527,9 @@ export function CarteraWorkspace({
                   <th className="py-2 pr-3 text-right">Valor facturado</th>
                   <th className="py-2 pr-3">Motivo / Reemplazo</th>
                   <th className="py-2 pr-2">Estado</th>
-                  <th className="w-8 py-2 text-right">Borrar</th>
+                  <th className="sticky right-0 z-20 bg-white py-2 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
+                    Eliminar
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1585,7 +1616,7 @@ export function CarteraWorkspace({
                           {a.estadoGestion || "ANULADA"}
                         </span>
                       </td>
-                      <td className="py-2 text-right">
+                      <td className="sticky right-0 z-10 whitespace-nowrap bg-white py-2 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
                         <button
                           type="button"
                           onClick={() =>
@@ -1596,10 +1627,11 @@ export function CarteraWorkspace({
                               detalle: `${cr.empresaHomologada || a.empresa || "Sin ERP"} · ${pesos(a.valorRadicado)}`,
                             })
                           }
-                          title={`Eliminar registro de ${a.factura}`}
-                          className="rounded p-1 text-[#94A3B8] transition hover:bg-[#FEE2E2] hover:text-[#DC2626]"
+                          title={`Eliminar este renglón de ${a.factura} indicando la razón`}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#FCA5A5] bg-[#FEF2F2] px-2 py-1 text-[11px] font-bold text-[#DC2626] transition hover:border-[#DC2626] hover:bg-[#FEE2E2]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
+                          <span>Eliminar</span>
                         </button>
                       </td>
                     </tr>
@@ -1635,7 +1667,9 @@ export function CarteraWorkspace({
                   <th className="py-2 pr-3">Servicio / CUPS</th>
                   <th className="py-2 pr-3 text-right">Valor</th>
                   <th className="py-2 pr-2">Estado</th>
-                  <th className="w-8 py-2 text-right">Borrar</th>
+                  <th className="sticky right-0 z-20 bg-white py-2 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
+                    Eliminar
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1738,7 +1772,7 @@ export function CarteraWorkspace({
                           {p.estado}
                         </span>
                       </td>
-                      <td className="py-2 text-right">
+                      <td className="sticky right-0 z-10 whitespace-nowrap bg-white py-2 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
                         <button
                           type="button"
                           onClick={() =>
@@ -1749,15 +1783,100 @@ export function CarteraWorkspace({
                               detalle: `${p.pacienteNombre || "Sin paciente"} · ${pesos(p.valorServicio)}`,
                             })
                           }
-                          title="Eliminar este servicio pendiente"
-                          className="rounded p-1 text-[#94A3B8] transition hover:bg-[#FEE2E2] hover:text-[#DC2626]"
+                          title="Eliminar este renglón indicando la razón"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#FCA5A5] bg-[#FEF2F2] px-2 py-1 text-[11px] font-bold text-[#DC2626] transition hover:border-[#DC2626] hover:bg-[#FEE2E2]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
+                          <span>Eliminar</span>
                         </button>
                       </td>
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- HISTORIAL DE ELIMINADOS CON RAZÓN ---------- */}
+      {vista === "eliminados" && (
+        <div className="rounded-[14px] border border-[#E2EBF8] bg-white p-4 shadow-[0_1px_6px_rgba(14,36,94,0.03)]">
+          <div className="mb-3">
+            <h3 className="text-[14.5px] font-bold text-[#0E245E]">
+              Historial de registros eliminados con su razón ({eliminados.length})
+            </h3>
+            <p className="text-[11.5px] text-[#64748B]">
+              Trazabilidad permanente de cada renglón eliminado, quién lo eliminó, cuándo y la razón registrada.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[12.5px]">
+              <thead>
+                <tr className="border-b border-[#E2EBF8] text-left text-[11px] font-bold uppercase tracking-[0.06em] text-[#64748B]">
+                  <th className="py-2 pr-3">Fecha y hora</th>
+                  <th className="py-2 pr-3">Tipo</th>
+                  <th className="py-2 pr-3">Factura / Registro</th>
+                  <th className="py-2 pr-3">ERP</th>
+                  <th className="py-2 pr-3 text-right">Valor</th>
+                  <th className="py-2 pr-3">Razón de eliminación</th>
+                  <th className="py-2">Eliminado por</th>
+                </tr>
+              </thead>
+              <tbody>
+                {eliminados.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-[#94A3B8]">
+                      Aún no se han eliminado registros con razón registrada.
+                    </td>
+                  </tr>
+                ) : (
+                  eliminados.map((el) => {
+                    const fIso = el.fechaEliminacion ? new Date(el.fechaEliminacion) : null;
+                    const fechaTxt =
+                      fIso && !Number.isNaN(fIso.getTime())
+                        ? fIso.toLocaleString("es-CO", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : el.fechaEliminacion || "—";
+                    return (
+                      <tr key={el.id} className="border-b border-[#F1F5F9] align-top hover:bg-[#F8FAFC]">
+                        <td className="whitespace-nowrap py-2 pr-3 font-cifra text-[11.5px] text-[#47597A]">
+                          {fechaTxt}
+                        </td>
+                        <td className="py-2 pr-3">
+                          <span className="rounded-pill border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[10.5px] font-bold uppercase text-[#B91C1C]">
+                            {el.entidad || "registro"}
+                          </span>
+                        </td>
+                        <td className="py-2 pr-3">
+                          <span className="block font-cifra font-semibold text-[#0E245E]">
+                            {el.factura || "Sin factura"}
+                          </span>
+                          {el.descripcion && (
+                            <span className="block max-w-[240px] truncate text-[11px] text-[#64748B]" title={el.descripcion}>
+                              {el.descripcion}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 pr-3 text-[12px] font-medium text-[#334155]">
+                          {el.empresa || "—"}
+                        </td>
+                        <td className="py-2 pr-3 text-right font-cifra font-semibold text-[#0E245E]">
+                          {pesos(el.valor)}
+                        </td>
+                        <td className="max-w-[320px] py-2 pr-3 font-medium text-[#991B1B]">
+                          {el.razon || "—"}
+                        </td>
+                        <td className="py-2 text-[12px] text-[#47597A]">{el.eliminadoPor}</td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -1828,7 +1947,9 @@ export function CarteraWorkspace({
                   <th className="py-2 pr-3">Seguimiento</th>
                   <th className="py-2 pr-3">Estado</th>
                   <th className="py-2 pr-3">Nota crédito</th>
-                  <th className="w-12 py-2 text-right">Acción</th>
+                  <th className="sticky right-0 z-20 bg-white py-2 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
+                    Eliminar
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1913,25 +2034,74 @@ export function CarteraWorkspace({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E245E]/45 p-4"
           role="dialog"
-          aria-label="Confirmar eliminación de registro"
+          aria-label="Confirmar eliminación de registro con razón"
         >
-          <div className="w-full max-w-[440px] rounded-2xl border border-[#FECACA] bg-white p-5 shadow-[0_24px_60px_rgba(14,36,94,0.22)]">
+          <div className="w-full max-w-[490px] rounded-2xl border border-[#FECACA] bg-white p-5 shadow-[0_24px_60px_rgba(14,36,94,0.22)]">
             <div className="flex items-start gap-3">
               <div className="rounded-xl bg-[#FEE2E2] p-2 text-[#DC2626]">
                 <Trash2 className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[15px] font-extrabold text-[#0E245E]">
-                  ¿Eliminar {eliminarItem.titulo}?
+                  Eliminar {eliminarItem.titulo}
                 </p>
-                <p className="mt-1 text-[12px] font-semibold text-[#47597A]">
+                <p className="mt-0.5 text-[12px] font-semibold text-[#47597A]">
                   {eliminarItem.detalle}
                 </p>
-                <p className="mt-1.5 text-[11.5px] text-[#64748B]">
-                  Este registro se borrará permanentemente de la base de datos.
-                </p>
               </div>
+              <button
+                type="button"
+                onClick={() => setEliminarItem(null)}
+                aria-label="Cerrar"
+                className="rounded-lg p-1 text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#47597A]"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
+
+            <div className="mt-4 space-y-2">
+              <label htmlFor="razon-eliminar-fila" className="block text-[12px] font-bold text-[#0E245E]">
+                Razón / motivo de eliminación <span className="text-[#DC2626]">*</span>
+              </label>
+
+              <div className="flex flex-wrap gap-1.5">
+                {RAZONES_ELIMINACION_RAPIDAS.map((mot) => {
+                  const activa = razonEliminar.trim().toLowerCase() === mot.toLowerCase();
+                  return (
+                    <button
+                      key={mot}
+                      type="button"
+                      onClick={() => setRazonEliminar(mot)}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                        activa
+                          ? "border-[#DC2626] bg-[#FEE2E2] text-[#991B1B]"
+                          : "border-[#E2EBF8] bg-[#F8FAFC] text-[#47597A] hover:border-[#94A3B8]"
+                      }`}
+                    >
+                      {mot}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <textarea
+                id="razon-eliminar-fila"
+                autoFocus
+                rows={3}
+                value={razonEliminar}
+                onChange={(e) => setRazonEliminar(e.target.value)}
+                placeholder="Escribe por qué se elimina este renglón (ej: registro duplicado, error de carga, no corresponde)…"
+                className={`w-full resize-y rounded-xl border px-3 py-2 text-[12.5px] leading-relaxed outline-none transition ${
+                  razonEliminar.trim()
+                    ? "border-[#DCE8FA] bg-white text-[#0E245E] focus:border-[#1D58D8]"
+                    : "border-[#FCA5A5] bg-[#FEF2F2]/60 text-[#0E245E] placeholder:text-[#B91C1C]/65 focus:border-[#DC2626] focus:bg-white"
+                }`}
+              />
+              <p className="text-[11px] text-[#64748B]">
+                La razón queda guardada en la pestaña <strong>Eliminados</strong> junto con tu usuario y fecha.
+              </p>
+            </div>
+
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
@@ -1942,20 +2112,22 @@ export function CarteraWorkspace({
               </button>
               <button
                 type="button"
-                disabled={guardando === eliminarItem.id}
+                disabled={!razonEliminar.trim() || guardando === eliminarItem.id}
                 onClick={async () => {
                   const item = eliminarItem;
-                  const ok = await guardar({ id: item.id }, "ELIMINAR", item.entidad);
+                  const razon = razonEliminar.trim();
+                  if (!razon) return;
+                  const ok = await guardar({ id: item.id, razon }, "ELIMINAR", item.entidad);
                   if (ok) {
                     setEliminarItem(null);
                     setFichaDe(null);
-                    avisar(`${item.titulo} eliminado correctamente.`);
+                    avisar(`${item.titulo} eliminado (razón registrada).`);
                   }
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 py-1.5 text-[12px] font-bold text-white hover:bg-[#B91C1C] disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 py-1.5 text-[12px] font-bold text-white transition hover:bg-[#B91C1C] disabled:cursor-not-allowed disabled:bg-[#FCA5A5]"
               >
                 {guardando === eliminarItem.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Sí, eliminar registro
+                Confirmar eliminación
               </button>
             </div>
           </div>
@@ -3195,8 +3367,6 @@ function FilaGlosa({
     [estado]
   );
 
-  const celda =
-    "w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] outline-none hover:border-[#DCE8FA] focus:border-[#1D58D8] focus:bg-white";
   const estiloRojo =
     "border-[#DC2626] bg-[#FEF2F2] font-bold text-[#991B1B] placeholder:text-[#DC2626]/80 focus:ring-2 focus:ring-[#DC2626]/25";
 
@@ -3608,8 +3778,8 @@ function FilaGlosa({
             )}
           </div>
         </td>
-        <td className="py-1.5 pl-1 text-right whitespace-nowrap">
-          <div className="inline-flex items-center justify-end gap-1">
+        <td className={`sticky right-0 z-10 whitespace-nowrap py-1.5 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)] ${tienePendientes ? "bg-[#FFF5F5]" : "bg-white"}`}>
+          <div className="inline-flex items-center justify-end gap-1.5">
             {guardando && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1D58D8]" />}
             {!guardando && guardado && <Check className="h-3.5 w-3.5 text-[#21814B]" />}
             <button
@@ -3618,11 +3788,12 @@ function FilaGlosa({
                 e.stopPropagation();
                 onEliminar();
               }}
-              title={`Eliminar este registro de ${glosa.factura}`}
-              aria-label={`Eliminar registro ${glosa.factura}`}
-              className="rounded p-1 text-[#94A3B8] transition hover:bg-[#FEE2E2] hover:text-[#DC2626]"
+              title={`Eliminar este renglón de ${glosa.factura} indicando la razón`}
+              aria-label={`Eliminar renglón ${glosa.factura}`}
+              className="inline-flex items-center gap-1 rounded-md border border-[#FCA5A5] bg-[#FEF2F2] px-2 py-1 text-[11px] font-bold text-[#DC2626] transition hover:border-[#DC2626] hover:bg-[#FEE2E2]"
             >
               <Trash2 className="h-3.5 w-3.5" />
+              <span>Eliminar</span>
             </button>
           </div>
         </td>
@@ -4888,7 +5059,7 @@ function dividirLineaCsv(linea: string, sep: string): string[] {
   return res;
 }
 
-function ModalImportarExcel({
+export function ModalImportarExcel({
   onCerrar, onImportado,
 }: {
   onCerrar: () => void;
