@@ -2010,7 +2010,9 @@ async function escribirLote(filas, origen){
       var id = r.id || idDe(r);
       var ya = porId[id] || porAlt[claveAlt(r)];
       if(ya){
-        var cambio = {}, ed = ya.ed||{};
+        /* lo que vino del Excel ya estaba curado por el equipo: un export del sistema
+           no puede pisarle estado, motivo, cantidad ni anotaciones */
+        var cambio = {}, ed = ya.ed || (ya.origen==="excel" ? {est:1,mot:1,cant:1,obs:1,atr:1,rep:1,ope:1} : {});
         ["fsol","hora","edad","tel","mail","cir","ane","qui","cups","proc","emp","ctr","mun","n"].forEach(function(k){
           if(r[k]!=null && String(r[k])!=="" && String(ya[k]||"")!==String(r[k])) cambio[k]=r[k];
         });
