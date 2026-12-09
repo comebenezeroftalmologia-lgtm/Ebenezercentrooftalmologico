@@ -209,6 +209,23 @@ type EliminadoCartera = {
   fechaEliminacion: string;
 };
 
+function esFilaTramitadaOPago(g: { seguimientoEstado?: SeguimientoGlosaCodigo | string; estado: string }): boolean {
+  if (
+    g.seguimientoEstado &&
+    [
+      "TRAMITADA",
+      "PROCESO_PAGO",
+      "PAGO_TOTAL",
+      "PAGO_PARCIAL",
+      "LEVANTAMIENTO_TOTAL",
+      "LEVANTAMIENTO_PARCIAL",
+    ].includes(g.seguimientoEstado)
+  ) {
+    return true;
+  }
+  return g.estado === "ACEPTADA";
+}
+
 const RAZONES_ELIMINACION_RAPIDAS = [
   "Registro duplicado",
   "Error de digitación o carga",
@@ -397,6 +414,8 @@ export function CarteraWorkspace({
     detalle: string;
   } | null>(null);
   const [razonEliminar, setRazonEliminar] = useState("");
+  const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
+  const [soloTramitadasYPago, setSoloTramitadasYPago] = useState(false);
 
   const traer = useCallback(async () => {
     setCargando(true);
@@ -737,6 +756,7 @@ export function CarteraWorkspace({
       ) {
         return false;
       }
+      if (soloTramitadasYPago && !esFilaTramitadaOPago(g)) return false;
       if (soloSinCausal && causaNormativaDe(g.motivoCodigo, g.tipoGlosa)) return false;
       if (!q) return true;
       const infoNit = normalizarEmpresaYNit(g.empresa || g.empresaOriginal);
@@ -759,7 +779,7 @@ export function CarteraWorkspace({
     });
   }, [
     glosas, busqueda, fEstado, fEmpresa, fMutual, fSeguimiento, fAnio, fMes,
-    fFacturador, fRespGlosa, soloSinCausal, soloSinValores, soloPendientesLlenar, cruzarFila,
+    fFacturador, fRespGlosa, soloSinCausal, soloSinValores, soloPendientesLlenar, soloTramitadasYPago, cruzarFila,
   ]);
 
   const visibles = useMemo(() => {
@@ -836,12 +856,31 @@ export function CarteraWorkspace({
   const sinFecha = useMemo(() => glosas.filter((g) => !mesDe(g)).length, [glosas]);
 
   const m = useMemo(() => {
-    let glosado = 0, facturado = 0, aceptado = 0, sinResolver = 0, valorSinResolver = 0, sinCausal = 0, sinNC = 0, sinValores = 0, conPendientes = 0;
+    let glosado = 0,
+      facturado = 0,
+      aceptado = 0,
+      sinResolver = 0,
+      valorSinResolver = 0,
+      sinCausal = 0,
+      sinNC = 0,
+      sinValores = 0,
+      conPendientes = 0,
+      valorConPendientes = 0,
+      tramitadasCount = 0,
+      valorTramitadas = 0;
     for (const gAll of glosas) {
       const crAll = cruzarFila({ ...gAll, motivoTexto: `${gAll.motivoGlosa} ${gAll.observacionInterna}` });
       const vfAll = gAll.valorFacturado || gAll.valorRadicado || crAll.saldoSisma || 0;
-      if (vfAll <= 0 || (gAll.valorGlosado || 0) <= 0) sinValores++;
-      if (listarPendientesFila(gAll, crAll).length > 0) conPendientes++;
+      const vgAll = gAll.valorGlosado || 0;
+      if (vfAll <= 0 || vgAll <= 0) sinValores++;
+      if (listarPendientesFila(gAll, crAll).length > 0) {
+        conPendientes++;
+        valorConPendientes += vgAll;
+      }
+      if (esFilaTramitadaOPago(gAll)) {
+        tramitadasCount++;
+        valorTramitadas += vgAll;
+      }
     }
     let glosadoBaseCausas = 0;
     const porFamilia: Record<string, number> = {};
@@ -909,7 +948,7 @@ export function CarteraWorkspace({
     });
     const orden = (o: Record<string, number>) => Object.entries(o).sort((a, b) => b[1] - a[1]);
     return {
-      glosado, glosadoBaseCausas, facturado, aceptado, sinResolver, valorSinResolver, sinCausal, sinNC, sinValores, conPendientes, porNorma,
+      glosado, glosadoBaseCausas, facturado, aceptado, sinResolver, valorSinResolver, sinCausal, sinNC, sinValores, conPendientes, valorConPendientes, tramitadasCount, valorTramitadas, porNorma,
       familias: orden(porFamilia),
       empresas: orden(porEmpresa),
       causales: orden(porCausal),
@@ -1013,285 +1052,464 @@ export function CarteraWorkspace({
   const limpiarFiltros = () => {
     setFEstado("TODAS"); setFEmpresa(""); setFMutual("CON");
     setFCausaNorma(""); setFSeguimiento(""); setFAnio(""); setFMes(""); setFFacturador(""); setFRespGlosa(""); setFFamilia("");
-    setSoloSinCausal(false); setSoloSinValores(false); setSoloPendientesLlenar(false); setBusqueda("");
+    setSoloSinCausal(false); setSoloSinValores(false); setSoloPendientesLlenar(false); setSoloTramitadasYPago(false); setBusqueda("");
   };
   const hayFiltro = !!(
     fEstado !== "TODAS" || fEmpresa || fMutual !== "CON" || fCausaNorma || fSeguimiento || fAnio || fMes ||
-    fFacturador || fRespGlosa || fFamilia || soloSinCausal || soloSinValores || soloPendientesLlenar || busqueda
+    fFacturador || fRespGlosa || fFamilia || soloSinCausal || soloSinValores || soloPendientesLlenar || soloTramitadasYPago || busqueda
   );
+  const filtrosPanelCount = [
+    fEstado !== "TODAS",
+    fMutual !== "CON",
+    Boolean(fEmpresa),
+    Boolean(fSeguimiento),
+    Boolean(fAnio),
+    Boolean(fMes),
+    Boolean(fFacturador),
+    Boolean(fRespGlosa),
+    soloSinCausal,
+    soloSinValores,
+  ].filter(Boolean).length;
+
+  const totCarteraSismaActual = saldoCarteraSisma
+    ? fMutual === "SOLO"
+      ? saldoCarteraSisma.solo
+      : fMutual === "SIN"
+      ? saldoCarteraSisma.sin
+      : saldoCarteraSisma.con
+    : 0;
 
   const sel =
-    "rounded-lg border border-[#DCE8FA] bg-white px-2 py-1.5 text-[12.5px] text-[#47597A] outline-none focus:border-[#1D58D8]";
+    "w-full rounded-lg border border-[#DCE8FA] bg-white px-2.5 py-1.5 text-[12.5px] text-[#334155] outline-none transition focus:border-[#1D58D8]";
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto pb-10">
+    <div className="flex h-full flex-col gap-4 overflow-y-auto bg-[#F8FAFC] px-5 pt-5 pb-12 sm:px-6">
       <datalist id="cat-empresas">{cat.empresas.map((x) => <option key={x} value={x} />)}</datalist>
       <datalist id="cat-motivos">{cat.motivos.map((x) => <option key={x} value={x} />)}</datalist>
       <datalist id="cat-responsables">{responsablesEnDatos.map((x) => <option key={x} value={x} />)}</datalist>
 
-      {/* ---------- encabezado ---------- */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      {/* ---------- ENCABEZADO EJECUTIVO (OPCIÓN 2) ---------- */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="eb-label text-[11px] text-[#64748B]">WorkCenter · Cartera y Facturación</p>
-          <h2 className="mt-1 text-[22px] font-bold leading-tight text-[#0E245E]">
+          <p className="eb-label text-[11px] font-bold uppercase tracking-[0.09em] text-[#64748B]">
+            WorkCenter · Cartera y Facturación
+          </p>
+          <h2 className="mt-0.5 text-[22px] font-extrabold leading-tight tracking-[-0.015em] text-[#0E245E]">
             Glosas, devoluciones y control de facturas
           </h2>
-          <p className="mt-0.5 text-[12px] text-[#64748B]">
-            ERP unificadas con NIT, fecha de prestación, Facturador y Responsable Glosa independientes, Clase (Glosa / Devolución ↔ DE), seguimiento automático Tramitada / Proceso de pago / Rectificación y alertas en rojo de pendientes.
-            {usuario.esAdmin ? " Entras como administrador." : ""}
+          <p className="mt-0.5 text-[12.5px] text-[#64748B]">
+            ERP unificadas con NIT, fechas, facturadores, responsables y seguimiento automático de glosas.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {(glosas.length > 0 || anuladas.length > 0 || pendientes.length > 0) && (
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Cápsula verde dividida Subir | Exportar Excel */}
+          <div className="inline-flex items-center overflow-hidden rounded-[10px] bg-[#16A34A] text-[12.5px] font-semibold text-white shadow-[0_2px_8px_rgba(22,163,74,0.22)]">
             <button
               type="button"
-              onClick={() => setConfirmarVaciarTodo(true)}
-              title="Quitar todos los registros actuales para volver a subir el Excel limpio"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-1.5 text-[12.5px] font-bold text-[#B91C1C] transition hover:bg-[#FEE2E2]"
+              onClick={() => setImportarAbierto(true)}
+              title="Subir archivo Excel (.xlsx / .csv)"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 transition hover:bg-[#15803D]"
             >
-              <Trash2 className="h-3.5 w-3.5" /> Vaciar base ({glosas.length + anuladas.length + pendientes.length})
+              <Upload className="h-3.5 w-3.5" />
+              <span>Subir</span>
             </button>
-          )}
+            <span className="h-4 w-px bg-white/30" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={exportarExcelCsv}
+              title="Exportar vista actual a Excel (.csv UTF-8)"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 transition hover:bg-[#15803D]"
+            >
+              <span>Exportar Excel</span>
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => setAnularDe("")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3 py-1.5 text-[12.5px] font-semibold text-[#BE123C] transition hover:bg-[#FFE4E6]"
+            onClick={() => setCatalogosAbierto((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-[10px] border px-3.5 py-2 text-[12.5px] font-semibold shadow-[0_1px_2px_rgba(14,36,94,0.04)] transition ${
+              catalogosAbierto
+                ? "border-[#1D58D8] bg-[#EFF6FF] text-[#1D4ED8]"
+                : "border-[#DCE8FA] bg-white text-[#334155] hover:border-[#94A3B8] hover:text-[#0E245E]"
+            }`}
           >
-            <Ban className="h-3.5 w-3.5" /> Anular factura
+            <Users className="h-3.5 w-3.5 text-[#47597A]" />
+            <span>Catálogos (NIT)</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setImportarAbierto(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE8FA] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#47597A] transition hover:border-[#94A3B8]"
-          >
-            <Upload className="h-3.5 w-3.5" /> Subir Excel (.xlsx / .csv)
-          </button>
-          <button
-            type="button"
-            onClick={exportarExcelCsv}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE8FA] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#47597A] transition hover:border-[#94A3B8]"
-          >
-            <Download className="h-3.5 w-3.5" /> Exportar Excel
-          </button>
+
           <button
             type="button"
             onClick={() => setClasificarAbierto((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE8FA] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#47597A] transition hover:border-[#94A3B8]"
+            className={`inline-flex items-center gap-1.5 rounded-[10px] border px-3.5 py-2 text-[12.5px] font-semibold shadow-[0_1px_2px_rgba(14,36,94,0.04)] transition ${
+              clasificarAbierto
+                ? "border-[#1D58D8] bg-[#EFF6FF] text-[#1D4ED8]"
+                : "border-[#DCE8FA] bg-white text-[#334155] hover:border-[#94A3B8] hover:text-[#0E245E]"
+            }`}
           >
-            <Tags className="h-3.5 w-3.5" />
-            Clasificar motivos
+            <Tags className="h-3.5 w-3.5 text-[#47597A]" />
+            <span>Motivos</span>
             {m.sinCausal > 0 && (
-              <span className="ml-0.5 rounded-pill bg-[#FEF3C7] px-1.5 py-0.5 text-[10.5px] font-bold text-[#92400E]">
+              <span className="ml-0.5 rounded-full bg-[#FEF3C7] px-1.5 py-0.5 text-[10.5px] font-bold text-[#92400E]">
                 {porClasificar.reduce((a, [, v]) => a + v.n, 0)}
               </span>
             )}
           </button>
-          <button
-            type="button"
-            onClick={() => setCatalogosAbierto((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE8FA] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#47597A] transition hover:border-[#94A3B8]"
-          >
-            <Users className="h-3.5 w-3.5" /> Empresas (NIT) y responsables
-          </button>
+
           <button
             type="button"
             onClick={() => setNuevaAbierta(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D58D8] px-3 py-1.5 text-[12.5px] font-semibold text-white transition hover:bg-[#1747B0]"
+            className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#1D58D8] px-4 py-2 text-[12.5px] font-bold text-white shadow-[0_2px_10px_rgba(29,88,216,0.24)] transition hover:bg-[#1747B0]"
           >
-            <Plus className="h-3.5 w-3.5" /> Nueva glosa
+            <Plus className="h-3.5 w-3.5" />
+            <span>Nueva glosa</span>
           </button>
         </div>
       </div>
 
-      {/* ---------- filtros ---------- */}
-      <div className="rounded-[14px] border border-[#E2EBF8] bg-white px-4 py-3 shadow-[0_1px_6px_rgba(14,36,94,0.03)]">
-        <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor="f-est" className="sr-only">Filtrar por estado</label>
-          <select id="f-est" value={fEstado} onChange={(e) => setFEstado(e.target.value)} className={sel}>
-            <option value="TODAS">Todos los estados</option>
-            <option value="SIN_RESOLVER">— Seleccionar — (Sin definir)</option>
-            <option value="ACEPTADA">Aceptada</option>
-            <option value="NO_ACEPTADA">No Aceptada</option>
-          </select>
-
-          <label htmlFor="f-mut" className="sr-only">Filtro Mutual Ser</label>
-          <select
-            id="f-mut"
-            value={fMutual}
-            onChange={(e) => setFMutual(e.target.value as "CON" | "SOLO" | "SIN")}
-            className={sel}
-          >
-            <option value="CON">Con Mutual Ser</option>
-            <option value="SOLO">Solo Mutual Ser</option>
-            <option value="SIN">Excluir Mutual Ser</option>
-          </select>
-
-          <label htmlFor="f-emp" className="sr-only">Filtrar por ERP (NIT)</label>
-          <select id="f-emp" value={fEmpresa} onChange={(e) => setFEmpresa(e.target.value)} className={sel}>
-            <option value="">Todas las ERP (por NIT)</option>
-            {empresasUnificadasEnDatos.map((x) => (
-              <option key={x.nombre} value={x.nombre}>
-                {x.nombre}{x.nit ? ` · NIT ${x.nit}` : ""}
-              </option>
-            ))}
-          </select>
-
-          <label htmlFor="f-norma" className="sr-only">Filtrar por causal normativa</label>
-          <select
-            id="f-norma"
-            value={fCausaNorma}
-            onChange={(e) => setFCausaNorma(e.target.value)}
-            className={sel}
-          >
-            <option value="">Causales (TA, AU, SO, DE, CO, FA)</option>
-            {CAUSAS_NORMATIVAS.map((c) => (
-              <option key={c.codigo} value={c.codigo}>{c.codigo} · {c.nombre}</option>
-            ))}
-          </select>
-
-          <label htmlFor="f-seg" className="sr-only">Filtrar por seguimiento</label>
-          <select id="f-seg" value={fSeguimiento} onChange={(e) => setFSeguimiento(e.target.value)} className={sel}>
-            <option value="">Todos los seguimientos</option>
-            <option value="SIN_SEGUIMIENTO">En trámite / Sin seguimiento</option>
-            {OPCIONES_SEGUIMIENTO_GLOSA.filter((o) => o.id !== "").map((o) => (
-              <option key={o.id} value={o.id}>{o.etiqueta}</option>
-            ))}
-          </select>
-
-          <label htmlFor="f-anio" className="sr-only">Filtrar por año</label>
-          <select id="f-anio" value={fAnio} onChange={(e) => setFAnio(e.target.value)} className={sel}>
-            <option value="">Todos los años</option>
-            {cat.anios.map((x) => <option key={x} value={x}>{x}</option>)}
-          </select>
-
-          <label htmlFor="f-mes" className="sr-only">Filtrar por mes de elaboración</label>
-          <select id="f-mes" value={fMes} onChange={(e) => setFMes(e.target.value)} className={sel}>
-            <option value="">Todos los meses</option>
-            {MESES.filter(([n]) => mesesEnDatos[n]).map(([n, nombre]) => (
-              <option key={n} value={n}>{nombre} ({mesesEnDatos[n]})</option>
-            ))}
-          </select>
-
-          <label htmlFor="f-fact" className="sr-only">Filtrar por facturador</label>
-          <select id="f-fact" value={fFacturador} onChange={(e) => setFFacturador(e.target.value)} className={sel}>
-            <option value="">Facturador (quien factura)</option>
-            {responsablesEnDatos.map((x) => <option key={x} value={x}>{x}</option>)}
-          </select>
-
-          <label htmlFor="f-resp-glosa" className="sr-only">Filtrar por responsable de glosa</label>
-          <select id="f-resp-glosa" value={fRespGlosa} onChange={(e) => setFRespGlosa(e.target.value)} className={sel}>
-            <option value="">Responsable glosa (quien responde)</option>
-            {responsablesEnDatos.map((x) => <option key={x} value={x}>{x}</option>)}
-          </select>
-
-          <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] text-[#47597A]">
-            <input
-              type="checkbox"
-              checked={soloSinCausal}
-              onChange={(e) => setSoloSinCausal(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#1D58D8]"
+      {/* ---------- 4 TARJETAS RESUMEN EN VIVO (OPCIÓN 2) ---------- */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        {/* Tarjeta 1: Total Facturado */}
+        <div className="flex items-start justify-between rounded-[14px] border border-[#E2EBF8] bg-white p-4 shadow-[0_2px_10px_rgba(14,36,94,0.03)]">
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold text-[#47597A]">Total Facturado</p>
+            <p className="mt-2 truncate font-cifra text-[22px] font-extrabold leading-none text-[#0E245E]">
+              {pesos(m.facturado)}
+            </p>
+            <p className="mt-2 truncate text-[11.5px] font-medium text-[#64748B]">
+              {totCarteraSismaActual > 0
+                ? `Cartera SISMA: ${pesos(totCarteraSismaActual)}`
+                : `${visibles.length} ${visibles.length === 1 ? "registro en vista" : "registros en vista"}`}
+            </p>
+          </div>
+          <svg className="mt-1 h-9 w-16 shrink-0 text-[#1D58D8]" viewBox="0 0 68 36" fill="none" aria-hidden="true">
+            <path
+              d="M4 28 L18 22 L30 25 L45 13 L62 8"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             />
-            Solo sin causal
-          </label>
+            <circle cx="62" cy="8" r="3" fill="currentColor" />
+          </svg>
+        </div>
 
-          <div className="relative ml-auto">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
+        {/* Tarjeta 2: Total Glosado */}
+        <div className="flex items-start justify-between rounded-[14px] border border-[#E2EBF8] bg-white p-4 shadow-[0_2px_10px_rgba(14,36,94,0.03)]">
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold text-[#47597A]">Total Glosado</p>
+            <p className="mt-2 truncate font-cifra text-[22px] font-extrabold leading-none text-[#0E245E]">
+              {pesos(m.glosado)}
+            </p>
+            <p className="mt-2 truncate text-[11.5px] font-medium text-[#64748B]">
+              {m.facturado > 0
+                ? `${((m.glosado / m.facturado) * 100).toFixed(1)}% del total facturado`
+                : totCarteraSismaActual > 0
+                ? `${((m.glosado / totCarteraSismaActual) * 100).toFixed(2)}% sobre cartera SISMA`
+                : `${glosas.length} ${glosas.length === 1 ? "glosa en base" : "glosas en base"}`}
+            </p>
+          </div>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EFF6FF] text-[#1D58D8]">
+            <Building2 className="h-4 w-4" />
+          </span>
+        </div>
+
+        {/* Tarjeta 3: Pendientes por completar (clic filtra en rojo) */}
+        <button
+          type="button"
+          onClick={() => {
+            setVista("cuadricula");
+            setSoloTramitadasYPago(false);
+            setSoloPendientesLlenar((v) => !v);
+          }}
+          title="Clic para filtrar las filas con ítems pendientes por completar"
+          className={`flex items-start justify-between rounded-[14px] border bg-white p-4 text-left shadow-[0_2px_10px_rgba(14,36,94,0.03)] transition ${
+            soloPendientesLlenar
+              ? "border-[#DC2626] ring-2 ring-[#DC2626]/20"
+              : "border-[#E2EBF8] hover:border-[#FCA5A5]"
+          }`}
+        >
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold text-[#47597A]">Pendientes por completar</p>
+            <p className="mt-2 font-cifra text-[22px] font-extrabold leading-none text-[#0E245E]">
+              {m.conPendientes} {m.conPendientes === 1 ? "registro" : "registros"}
+            </p>
+            <p className={`mt-2 truncate text-[11.5px] font-medium ${m.conPendientes > 0 ? "text-[#B91C1C]" : "text-[#64748B]"}`}>
+              {m.conPendientes > 0
+                ? `${pesos(m.valorConPendientes)} · clic para filtrar`
+                : "Sin ítems faltantes por llenar"}
+            </p>
+          </div>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEF2F2] text-[#DC2626]">
+            <AlertTriangle className="h-4 w-4" />
+          </span>
+        </button>
+
+        {/* Tarjeta 4: Tramitadas / Proceso de pago (clic filtra tramitadas) */}
+        <button
+          type="button"
+          onClick={() => {
+            setVista("cuadricula");
+            setSoloPendientesLlenar(false);
+            setSoloTramitadasYPago((v) => !v);
+          }}
+          title="Clic para filtrar registros en Tramitada, Proceso de pago o Levantamiento"
+          className={`flex items-start justify-between rounded-[14px] border bg-white p-4 text-left shadow-[0_2px_10px_rgba(14,36,94,0.03)] transition ${
+            soloTramitadasYPago
+              ? "border-[#059669] ring-2 ring-[#059669]/20"
+              : "border-[#E2EBF8] hover:border-[#A7F3D0]"
+          }`}
+        >
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold text-[#47597A]">Tramitadas / Proceso de pago</p>
+            <p className="mt-2 font-cifra text-[22px] font-extrabold leading-none text-[#0E245E]">
+              {m.tramitadasCount} {m.tramitadasCount === 1 ? "registro" : "registros"}
+            </p>
+            <p className="mt-2 truncate font-cifra text-[11.5px] font-medium text-[#64748B]">
+              {pesos(m.valorTramitadas)}
+            </p>
+          </div>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]">
+            <Check className="h-4 w-4" />
+          </span>
+        </button>
+      </div>
+
+      {/* ---------- BARRA UNIFICADA: PESTAÑAS (IZQ) + BUSCADOR Y FILTROS PLEGABLES (DER) ---------- */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Pestana activa={vista === "cuadricula"} onClick={() => setVista("cuadricula")}>
+            Cuadrícula de glosas ({visibles.length})
+          </Pestana>
+          <Pestana activa={vista === "pendientes"} onClick={() => setVista("pendientes")}>
+            Pendientes ({pendientesVisibles.length})
+          </Pestana>
+          <Pestana activa={vista === "anuladas"} onClick={() => setVista("anuladas")}>
+            Facturas anuladas ({anuladasVisibles.length})
+          </Pestana>
+          <Pestana activa={vista === "eliminados"} onClick={() => setVista("eliminados")}>
+            Eliminados ({eliminados.length})
+          </Pestana>
+          <Pestana activa={vista === "resumen"} onClick={() => setVista("resumen")}>
+            Resumen
+          </Pestana>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
             <label htmlFor="cartera-buscar" className="sr-only">Buscar</label>
             <input
               id="cartera-buscar"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Factura, NIT, motivo, NC, responsable…"
-              className="w-64 rounded-lg border border-[#DCE8FA] py-1.5 pl-8 pr-2 text-[12.5px] outline-none focus:border-[#1D58D8]"
+              placeholder="Buscar factura, NIT, motivo..."
+              className="w-60 rounded-full border border-[#DCE8FA] bg-white py-1.5 pl-8 pr-7 text-[12.5px] text-[#0E245E] shadow-[0_1px_3px_rgba(14,36,94,0.03)] outline-none transition placeholder:text-[#94A3B8] focus:border-[#1D58D8] sm:w-64"
             />
+            {busqueda && (
+              <button
+                type="button"
+                onClick={() => setBusqueda("")}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#47597A]"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setFiltrosAbiertos((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold shadow-[0_1px_3px_rgba(14,36,94,0.03)] transition ${
+              filtrosAbiertos || filtrosPanelCount > 0
+                ? "border-[#1D58D8] bg-[#EFF6FF] text-[#1D4ED8]"
+                : "border-[#DCE8FA] bg-white text-[#334155] hover:border-[#94A3B8] hover:text-[#0E245E]"
+            }`}
+          >
+            <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+              <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+              <circle cx="5.5" cy="4" r="1.4" fill="white" />
+              <circle cx="10.5" cy="8" r="1.4" fill="white" />
+              <circle cx="6.5" cy="12" r="1.4" fill="white" />
+            </svg>
+            <span>Filtros (Estado, ERP, Mes, Responsables)</span>
+            {filtrosPanelCount > 0 && (
+              <span className="rounded-full bg-[#1D58D8] px-1.5 py-0.5 text-[10.5px] font-bold leading-none text-white">
+                {filtrosPanelCount}
+              </span>
+            )}
+          </button>
 
           {hayFiltro && (
             <button
               type="button"
               onClick={limpiarFiltros}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#DCE8FA] px-2.5 py-1.5 text-[12px] font-semibold text-[#47597A] hover:border-[#94A3B8]"
+              className="inline-flex items-center gap-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-[12px] font-semibold text-[#B91C1C] transition hover:bg-[#FEE2E2]"
             >
-              <X className="h-3 w-3" /> Quitar filtros
+              <X className="h-3 w-3" />
+              <span>Limpiar</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* ---------- pestañas de vista ---------- */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Pestana activa={vista === "cuadricula"} onClick={() => setVista("cuadricula")}>
-          Cuadrícula cruzada de glosas ({visibles.length})
-        </Pestana>
-        <Pestana activa={vista === "pendientes"} onClick={() => setVista("pendientes")}>
-          Servicios clínicos / Pendientes ({pendientesVisibles.length})
-        </Pestana>
-        <Pestana activa={vista === "anuladas"} onClick={() => setVista("anuladas")}>
-          Facturas anuladas ({anuladasVisibles.length})
-        </Pestana>
-        <Pestana activa={vista === "eliminados"} onClick={() => setVista("eliminados")}>
-          Eliminados ({eliminados.length})
-        </Pestana>
-        <Pestana activa={vista === "resumen"} onClick={() => setVista("resumen")}>
-          Resumen normativo y defensa
-        </Pestana>
-        <span className="ml-2 font-cifra text-[11.5px] text-[#47597A]">
-          {(() => {
-            const totCart = saldoCarteraSisma
-              ? fMutual === "SOLO"
-                ? saldoCarteraSisma.solo
-                : fMutual === "SIN"
-                ? saldoCarteraSisma.sin
-                : saldoCarteraSisma.con
-              : 0;
-            const pctC = totCart > 0 ? ((m.glosado / totCart) * 100).toFixed(2) : null;
-            return totCart > 0
-              ? `Cartera SISMA (cierre día anterior): ${pesos(totCart)} · De lo que hay, es Glosa: ${pesos(m.glosado)} (${pctC}%)`
-              : `Facturado: ${pesos(m.facturado)} · Glosado: ${pesos(m.glosado)}`;
-          })()}
-        </span>
-        {m.conPendientes > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              setVista("cuadricula");
-              setSoloPendientesLlenar((v) => !v);
-            }}
-            title="Clic para mostrar todas las filas que tienen algún ítem pendiente por llenar en rojo"
-            className={`ml-2 inline-flex items-center gap-1 rounded-pill border px-2.5 py-0.5 text-[11px] font-extrabold transition cursor-pointer ${
-              soloPendientesLlenar
-                ? "border-[#991B1B] bg-[#DC2626] text-white"
-                : "border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2]"
-            }`}
-          >
-            <AlertTriangle className="h-3 w-3" />
-            {m.conPendientes} con ítems pendientes (en rojo)
-          </button>
-        )}
-        {m.sinValores > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              setVista("cuadricula");
-              setSoloSinValores((v) => !v);
-            }}
-            title="Clic para filtrar las facturas o glosas que están en $0 o sin valores"
-            className={`ml-1.5 inline-flex items-center gap-1 rounded-pill border px-2.5 py-0.5 text-[11px] font-bold transition cursor-pointer ${
-              soloSinValores
-                ? "border-[#991B1B] bg-[#DC2626] text-white"
-                : "border-[#FCA5A5] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2]"
-            }`}
-          >
-            <AlertTriangle className="h-3 w-3" />
-            {m.sinValores} sin valores ($0)
-          </button>
-        )}
-        {fMes && sinFecha > 0 && (
-          <span className="text-[11.5px] text-[#B45309]">
-            {sinFecha} glosas quedan fuera: no tienen fecha de factura.
-          </span>
-        )}
-      </div>
+      {/* ---------- PANEL DESPLEGABLE DE FILTROS AVANZADOS ---------- */}
+      {filtrosAbiertos && (
+        <div className="rounded-[14px] border border-[#DCE8FA] bg-white p-4 shadow-[0_4px_16px_rgba(14,36,94,0.06)]">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+            <div>
+              <label htmlFor="f-est" className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                Estado
+              </label>
+              <select id="f-est" value={fEstado} onChange={(e) => setFEstado(e.target.value)} className={sel}>
+                <option value="TODAS">Todos los estados</option>
+                <option value="SIN_RESOLVER">— Seleccionar — (Sin definir)</option>
+                <option value="ACEPTADA">Aceptada</option>
+                <option value="NO_ACEPTADA">No Aceptada</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="f-mut" className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                Convenio Mutual Ser
+              </label>
+              <select
+                id="f-mut"
+                value={fMutual}
+                onChange={(e) => setFMutual(e.target.value as "CON" | "SOLO" | "SIN")}
+                className={sel}
+              >
+                <option value="CON">Con Mutual Ser</option>
+                <option value="SOLO">Solo Mutual Ser</option>
+                <option value="SIN">Excluir Mutual Ser</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="f-emp" className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                ERP Unificada (NIT)
+              </label>
+              <select id="f-emp" value={fEmpresa} onChange={(e) => setFEmpresa(e.target.value)} className={sel}>
+                <option value="">Todas las ERP (por NIT)</option>
+                {empresasUnificadasEnDatos.map((x) => (
+                  <option key={x.nombre} value={x.nombre}>
+                    {x.nombre}{x.nit ? ` · NIT ${x.nit}` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="f-seg" className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                Seguimiento
+              </label>
+              <select id="f-seg" value={fSeguimiento} onChange={(e) => setFSeguimiento(e.target.value)} className={sel}>
+                <option value="">Todos los seguimientos</option>
+                <option value="SIN_SEGUIMIENTO">En trámite / Sin seguimiento</option>
+                {OPCIONES_SEGUIMIENTO_GLOSA.filter((o) => o.id !== "").map((o) => (
+                  <option key={o.id} value={o.id}>{o.etiqueta}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="f-anio" className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                Año
+              </label>
+              <select id="f-anio" value={fAnio} onChange={(e) => setFAnio(e.target.value)} className={sel}>
+                <option value="">Todos los años</option>
+                {cat.anios.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="f-mes" className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                Mes de factura
+              </label>
+              <select id="f-mes" value={fMes} onChange={(e) => setFMes(e.target.value)} className={sel}>
+                <option value="">Todos los meses</option>
+                {MESES.filter(([n]) => mesesEnDatos[n]).map(([n, nombre]) => (
+                  <option key={n} value={n}>{nombre} ({mesesEnDatos[n]})</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="f-fact" className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                Facturador (quien factura)
+              </label>
+              <select id="f-fact" value={fFacturador} onChange={(e) => setFFacturador(e.target.value)} className={sel}>
+                <option value="">Todos los facturadores</option>
+                {responsablesEnDatos.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="f-resp-glosa" className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                Responsable glosa (quien responde)
+              </label>
+              <select id="f-resp-glosa" value={fRespGlosa} onChange={(e) => setFRespGlosa(e.target.value)} className={sel}>
+                <option value="">Todos los responsables</option>
+                {responsablesEnDatos.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-3">
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-[#47597A]">
+                <input
+                  type="checkbox"
+                  checked={soloSinCausal}
+                  onChange={(e) => setSoloSinCausal(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#1D58D8]"
+                />
+                Solo sin causal asignada
+              </label>
+
+              {m.sinValores > 0 && (
+                <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-[#B91C1C]">
+                  <input
+                    type="checkbox"
+                    checked={soloSinValores}
+                    onChange={(e) => setSoloSinValores(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#DC2626]"
+                  />
+                  Solo registros sin valores ($0) ({m.sinValores})
+                </label>
+              )}
+
+              {fMes && sinFecha > 0 && (
+                <span className="text-[11.5px] text-[#B45309]">
+                  {sinFecha} glosas sin fecha de factura quedan fuera del mes filtrado.
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {(glosas.length > 0 || anuladas.length > 0 || pendientes.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmarVaciarTodo(true)}
+                  title="Quitar todos los registros actuales para volver a subir el Excel limpio"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-1.5 text-[11.5px] font-bold text-[#B91C1C] transition hover:bg-[#FEE2E2]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Vaciar base ({glosas.length + anuladas.length + pendientes.length})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setFiltrosAbiertos(false)}
+                className="rounded-lg bg-[#0E245E] px-3.5 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[#1A3174]"
+              >
+                Listo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ---------- RESUMEN ---------- */}
       {vista === "resumen" && (
@@ -1527,7 +1745,7 @@ export function CarteraWorkspace({
                   <th className="py-2 pr-3 text-right">Valor facturado</th>
                   <th className="py-2 pr-3">Motivo / Reemplazo</th>
                   <th className="py-2 pr-2">Estado</th>
-                  <th className="sticky right-0 z-20 bg-white py-2 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
+                  <th className="sticky right-0 z-20 whitespace-nowrap bg-white py-2.5 pl-3 pr-3 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
                     Eliminar
                   </th>
                 </tr>
@@ -1616,7 +1834,7 @@ export function CarteraWorkspace({
                           {a.estadoGestion || "ANULADA"}
                         </span>
                       </td>
-                      <td className="sticky right-0 z-10 whitespace-nowrap bg-white py-2 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
+                      <td className="sticky right-0 z-10 whitespace-nowrap bg-white py-2 pl-3 pr-3 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
                         <button
                           type="button"
                           onClick={() =>
@@ -1667,7 +1885,7 @@ export function CarteraWorkspace({
                   <th className="py-2 pr-3">Servicio / CUPS</th>
                   <th className="py-2 pr-3 text-right">Valor</th>
                   <th className="py-2 pr-2">Estado</th>
-                  <th className="sticky right-0 z-20 bg-white py-2 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
+                  <th className="sticky right-0 z-20 whitespace-nowrap bg-white py-2.5 pl-3 pr-3 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
                     Eliminar
                   </th>
                 </tr>
@@ -1772,7 +1990,7 @@ export function CarteraWorkspace({
                           {p.estado}
                         </span>
                       </td>
-                      <td className="sticky right-0 z-10 whitespace-nowrap bg-white py-2 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
+                      <td className="sticky right-0 z-10 whitespace-nowrap bg-white py-2 pl-3 pr-3 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
                         <button
                           type="button"
                           onClick={() =>
@@ -1932,22 +2150,22 @@ export function CarteraWorkspace({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-[12.5px]">
               <thead>
-                <tr className="border-b border-[#E2EBF8] text-left text-[11px] font-bold uppercase tracking-[0.06em] text-[#64748B]">
-                  <th className="w-6 py-2" />
-                  <th className="py-2 pr-3">Factura · Prestación / Fechas</th>
-                  <th className="py-2 pr-3">ERP Unificada · NIT</th>
-                  <th className="py-2 pr-3">Facturador</th>
-                  <th className="py-2 pr-3">Responsable Glosa</th>
-                  <th className="py-2 pr-3">Clase</th>
-                  <th className="py-2 pr-3">Causal (TA–FA)</th>
-                  <th className="py-2 pr-3">Motivo de glosa</th>
-                  <th className="py-2 pr-3 text-right">Facturado</th>
-                  <th className="py-2 pr-3 text-right">Glosado</th>
-                  <th className="py-2 pr-3 text-right">Aceptado</th>
-                  <th className="py-2 pr-3">Seguimiento</th>
-                  <th className="py-2 pr-3">Estado</th>
-                  <th className="py-2 pr-3">Nota crédito</th>
-                  <th className="sticky right-0 z-20 bg-white py-2 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
+                <tr className="border-b border-[#E2EBF8] text-left text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#64748B]">
+                  <th className="w-6 py-2.5" />
+                  <th className="whitespace-nowrap py-2.5 pr-3">Factura / Fechas</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3">ERP Unificada / NIT</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3">Facturador</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3">Responsable Glosa</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3">Clase</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3">Causal (TA–FA)</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3">Motivo de glosa</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3 text-right">Facturado</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3 text-right">Glosado</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3 text-right">Aceptado</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3">Seguimiento</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3">Estado</th>
+                  <th className="whitespace-nowrap py-2.5 pr-3">Nota crédito</th>
+                  <th className="sticky right-0 z-20 whitespace-nowrap bg-white py-2.5 pl-3 pr-3 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)]">
                     Eliminar
                   </th>
                 </tr>
@@ -1955,15 +2173,45 @@ export function CarteraWorkspace({
               <tbody>
                 {cargando && (
                   <tr>
-                    <td colSpan={15} className="py-8 text-center text-[#94A3B8]">
+                    <td colSpan={15} className="py-10 text-center text-[#94A3B8]">
                       <Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin" /> Cargando…
                     </td>
                   </tr>
                 )}
                 {!cargando && visibles.length === 0 && !fallo && (
                   <tr>
-                    <td colSpan={15} className="py-8 text-center text-[#94A3B8]">
-                      {glosas.length === 0 ? "Todavía no hay glosas en la base." : "Nada coincide con el filtro."}
+                    <td colSpan={15} className="py-12 text-center">
+                      {glosas.length === 0 ? (
+                        <div className="mx-auto flex max-w-md flex-col items-center gap-2">
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#EFF6FF] text-[#1D58D8]">
+                            <FileSpreadsheet className="h-5 w-5" />
+                          </span>
+                          <p className="text-[13.5px] font-bold text-[#0E245E]">
+                            Todavía no hay glosas cargadas en la base
+                          </p>
+                          <p className="text-[12px] text-[#64748B]">
+                            Sube el archivo Excel de facturación o registra una nueva glosa para empezar a gestionar.
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setImportarAbierto(true)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A] px-3.5 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[#15803D]"
+                            >
+                              <Upload className="h-3.5 w-3.5" /> Subir Excel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setNuevaAbierta(true)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D58D8] px-3.5 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[#1747B0]"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Nueva glosa
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-[#94A3B8]">Ningún registro coincide con los filtros activos.</span>
+                      )}
                     </td>
                   </tr>
                 )}
@@ -2238,8 +2486,10 @@ function Pestana({ activa, onClick, children }: { activa: boolean; onClick: () =
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition ${
-        activa ? "bg-[#0E245E] text-white" : "border border-[#DCE8FA] bg-white text-[#47597A] hover:border-[#94A3B8]"
+      className={`rounded-full px-4 py-1.5 text-[12.5px] font-semibold transition ${
+        activa
+          ? "bg-[#0E245E] text-white shadow-[0_2px_8px_rgba(14,36,94,0.16)]"
+          : "border border-[#DCE8FA] bg-white text-[#47597A] hover:border-[#94A3B8] hover:text-[#0E245E]"
       }`}
     >
       {children}
@@ -3778,7 +4028,7 @@ function FilaGlosa({
             )}
           </div>
         </td>
-        <td className={`sticky right-0 z-10 whitespace-nowrap py-1.5 pl-2 pr-1 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)] ${tienePendientes ? "bg-[#FFF5F5]" : "bg-white"}`}>
+        <td className={`sticky right-0 z-10 whitespace-nowrap py-1.5 pl-3 pr-3 text-right shadow-[-6px_0_10px_-6px_rgba(14,36,94,0.08)] ${tienePendientes ? "bg-[#FFF5F5]" : "bg-white"}`}>
           <div className="inline-flex items-center justify-end gap-1.5">
             {guardando && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1D58D8]" />}
             {!guardando && guardado && <Check className="h-3.5 w-3.5 text-[#21814B]" />}
