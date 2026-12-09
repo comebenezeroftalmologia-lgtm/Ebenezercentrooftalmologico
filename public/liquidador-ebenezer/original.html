@@ -20603,18 +20603,21 @@ try{
             var g0=_pm[bl][k];
             var d0=String((g0&&g0.servicio)||"")+" "+String((g0&&g0.detalle)||"");
             if(!/consulta preanest/i.test(d0)) return;
+            var meter=function(a2,ff){
+              var pr={f:(ff||String(a2.f||a2.fecha||"").slice(0,10)), pac:String(a2.pac||a2.paciente||""), h:String(a2.hora||a2.h||""), det:String(a2.proc||a2.detalle||a2.det||""), g:a2.g};
+              if(!pr.pac) return;
+              if(a2.g && a2.g!=="M") return;
+              var kk=pr.pac+"|"+pr.f; PRE.vistos=PRE.vistos||{}; if(PRE.vistos[kk]) return; PRE.vistos[kk]=1;
+              (PRE.porDia[pr.f]=PRE.porDia[pr.f]||[]).push(pr); PRE.todos.push(pr);
+            };
             ((g0&&g0.recs)||[]).forEach(function(fl){
               var dd=String(fl.det||fl.detalle||"");
-              if(!/preanest/i.test(dd) && !/preanest/i.test(d0)) return;
               (fl.lista||[]).forEach(function(e0){
                 var ff=String(e0.f||"").slice(0,10);
-                (e0.actos||[]).forEach(function(a2){
-                  var pr={f:ff||String(a2.f||"").slice(0,10), pac:String(a2.pac||a2.paciente||""), h:String(a2.hora||a2.h||""), det:String(a2.proc||a2.detalle||a2.det||""), g:a2.g};
-                  if(!pr.pac) return;
-                  if(a2.g && a2.g!=="M") return;
-                  (PRE.porDia[pr.f]=PRE.porDia[pr.f]||[]).push(pr); PRE.todos.push(pr);
-                });
+                (e0.actos||[]).forEach(function(a2){ meter(a2,ff); });
               });
+              /* registro plano: la consulta misma (fecha + paciente) */
+              if(!fl.lista && (fl.paciente||fl.pac) && (fl.fecha||fl.f)) meter(fl,null);
             });
           });
         });
@@ -20721,6 +20724,8 @@ try{
     var html;
     try{
       var r = await fetch("/honorarios?plantilla="+Date.now(), {cache:"no-store"});
+      /* el servidor de la clínica no resuelve la carpeta: se pide el archivo directo */
+      if(!r.ok) r = await fetch("/honorarios/index.html?plantilla="+Date.now(), {cache:"no-store"});
       html = await r.text();
     }catch(e){ return {motivo:"no se pudo traer la página: "+(e.message||e)}; }
     var ini = html.indexOf('id="datos"');
@@ -22940,7 +22945,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-05 · 48';
+  var VER = '2026-12-09 · 50';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -23378,7 +23383,9 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       var A = window.__armarHonHTML ? await window.__armarHonHTML() : null;
       if(!A || !A.html) return "sin página: "+((A&&A.motivo)||"?");
       try{
-        var viva = await fetch("/honorarios?v="+Date.now(), {cache:"no-store"}).then(function(r){ return r.text(); });
+        var _rv = await fetch("/honorarios?v="+Date.now(), {cache:"no-store"});
+        if(!_rv.ok) _rv = await fetch("/honorarios/index.html?v="+Date.now(), {cache:"no-store"});
+        var viva = await _rv.text();
         var va = viva.indexOf('id="datos"');
         if(va >= 0){
           var v1 = viva.indexOf(">", va)+1, v2 = viva.indexOf("<\/"+"script>", v1);
@@ -23386,20 +23393,29 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
         }
       }catch(e){}
       var H = {"Authorization":"Bearer "+C.token, "Accept":"application/vnd.github+json", "Content-Type":"application/json"};
-      var base = "https://api.github.com/repos/"+C.repo;
-      var ref = await fetch(base+"/git/ref/heads/"+(C.rama||"main"), {headers:H}).then(function(r){ return r.json(); });
-      var head = ref.object && ref.object.sha; if(!head) return "no se pudo leer la rama";
-      var com = await fetch(base+"/git/commits/"+head, {headers:H}).then(function(r){ return r.json(); });
-      var blob = await fetch(base+"/git/blobs", {method:"POST", headers:H, body:JSON.stringify({content:b64(A.html), encoding:"base64"})}).then(function(r){ return r.json(); });
-      if(!blob.sha) return "no se pudo subir el contenido";
-      var tree = await fetch(base+"/git/trees", {method:"POST", headers:H, body:JSON.stringify({base_tree:com.tree.sha, tree:[{path:(C.ruta||"public/honorarios/index.html"), mode:"100644", type:"blob", sha:blob.sha}]})}).then(function(r){ return r.json(); });
-      if(!tree.sha) return "no se pudo armar el árbol";
-      var nc = await fetch(base+"/git/commits", {method:"POST", headers:H, body:JSON.stringify({message:"honorarios: actualizado solo desde el liquidador", tree:tree.sha, parents:[head]})}).then(function(r){ return r.json(); });
-      if(!nc.sha) return "no se pudo crear el commit";
-      var up = await fetch(base+"/git/refs/heads/"+(C.rama||"main"), {method:"PATCH", headers:H, body:JSON.stringify({sha:nc.sha})});
-      if(!up.ok) return "no se pudo mover la rama ("+up.status+")";
-      try{ if(NUBE.audit) NUBE.audit({accion:"LINK ACTUALIZADO SOLO", periodo:(typeof nubePeriodoActual==="function"? nubePeriodoActual():"")||"—", parte:"", detalle:"commit "+nc.sha.slice(0,7)}); }catch(e){}
-      return "publicado "+nc.sha.slice(0,7);
+      /* Transición Vercel -> servidor de la clínica: se publica en TODOS los repositorios
+         configurados (C.repos), para que el link quede al día sirva quien sirva el dominio. */
+      var repos = (C.repos && C.repos.length) ? C.repos : [C.repo];
+      var res = [];
+      for(var ri=0; ri<repos.length; ri++){
+        var base = "https://api.github.com/repos/"+repos[ri];
+        try{
+          var ref = await fetch(base+"/git/ref/heads/"+(C.rama||"main"), {headers:H}).then(function(r){ return r.json(); });
+          var head = ref.object && ref.object.sha; if(!head){ res.push(repos[ri]+": no se pudo leer la rama"); continue; }
+          var com = await fetch(base+"/git/commits/"+head, {headers:H}).then(function(r){ return r.json(); });
+          var blob = await fetch(base+"/git/blobs", {method:"POST", headers:H, body:JSON.stringify({content:b64(A.html), encoding:"base64"})}).then(function(r){ return r.json(); });
+          if(!blob.sha){ res.push(repos[ri]+": no se pudo subir el contenido"); continue; }
+          var tree = await fetch(base+"/git/trees", {method:"POST", headers:H, body:JSON.stringify({base_tree:com.tree.sha, tree:[{path:(C.ruta||"public/honorarios/index.html"), mode:"100644", type:"blob", sha:blob.sha}]})}).then(function(r){ return r.json(); });
+          if(!tree.sha){ res.push(repos[ri]+": no se pudo armar el árbol"); continue; }
+          var nc = await fetch(base+"/git/commits", {method:"POST", headers:H, body:JSON.stringify({message:"honorarios: actualizado solo desde el liquidador", tree:tree.sha, parents:[head]})}).then(function(r){ return r.json(); });
+          if(!nc.sha){ res.push(repos[ri]+": no se pudo crear el commit"); continue; }
+          var up = await fetch(base+"/git/refs/heads/"+(C.rama||"main"), {method:"PATCH", headers:H, body:JSON.stringify({sha:nc.sha})});
+          if(!up.ok){ res.push(repos[ri]+": no se pudo mover la rama ("+up.status+")"); continue; }
+          res.push(repos[ri]+": publicado "+nc.sha.slice(0,7));
+        }catch(e){ res.push(repos[ri]+": error "+(e.message||e)); }
+      }
+      try{ if(NUBE.audit) NUBE.audit({accion:"LINK ACTUALIZADO SOLO", periodo:(typeof nubePeriodoActual==="function"? nubePeriodoActual():"")||"—", parte:"", detalle:res.join(" · ").slice(0,300)}); }catch(e){}
+      return res.join(" · ");
     }catch(e){ return "error: "+(e.message||e);
     }finally{ ocupado = false; }
   };
