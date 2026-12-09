@@ -20602,7 +20602,6 @@ try{
           Object.keys(_pm[bl]||{}).forEach(function(k){
             var g0=_pm[bl][k];
             var d0=String((g0&&g0.servicio)||"")+" "+String((g0&&g0.detalle)||"");
-            if(!/consulta preanest/i.test(d0)) return;
             var meter=function(a2,ff){
               var pr={f:(ff||String(a2.f||a2.fecha||"").slice(0,10)), pac:String(a2.pac||a2.paciente||""), h:String(a2.hora||a2.h||""), det:String(a2.proc||a2.detalle||a2.det||""), g:a2.g};
               if(!pr.pac) return;
@@ -20612,6 +20611,10 @@ try{
             };
             ((g0&&g0.recs)||[]).forEach(function(fl){
               var dd=String(fl.det||fl.detalle||"");
+              /* la jornada de preanestesia puede venir bajo una norma aprendida: se mira el
+                 renglón y sus días, no solo el nombre del grupo */
+              var esPre = /preanest/i.test(d0+" "+dd) || (fl.lista||[]).some(function(e0){ return /preanest/i.test(String(e0.tipo||"")); });
+              if(!esPre) return;
               (fl.lista||[]).forEach(function(e0){
                 var ff=String(e0.f||"").slice(0,10);
                 (e0.actos||[]).forEach(function(a2){ meter(a2,ff); });
@@ -22945,7 +22948,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-09 · 50';
+  var VER = '2026-12-09 · 51';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
