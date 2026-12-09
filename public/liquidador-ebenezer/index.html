@@ -20668,6 +20668,31 @@ try{
         }
         f.push([sede, "", (c.mut?"MUTUAL SER":""), String(c.uf||""), "", tx, Math.round(c.v||0)]);
       });
+      /* 09/12/2026: las tarifas asignadas manualmente (renglones sin tarifa valorados a mano)
+         entran al total del acta pero no tenían fila propia, y el detalle del link quedaba
+         corto (Cynthia, Granados, Ana Álvarez, Jennifer, Sergina). Cada grupo manual sale
+         ahora como fila con su servicio real y sus pacientes. */
+      try{
+        var _d0 = (window.RESULT && RESULT.porMedico && RESULT.porMedico[x.m]) || null;
+        if(_d0) Object.keys(_d0.sinTarifa||{}).forEach(function(k0){
+          var g0 = _d0.sinTarifa[k0]; if(!g0) return;
+          var v0 = 0; try{ v0 = Math.round((typeof manVal==="function") ? (manVal(x.m, g0)||0) : 0); }catch(e){}
+          if(!(v0>0)) return;
+          var rs = (g0.recs||[]).filter(function(r0){ return r0; });
+          var f0 = rs.length ? String(rs[0].fecha||"").slice(0,10) : "";
+          var emp0 = rs.length ? String(rs[0].emp||"") : "";
+          var det0 = String(g0.servicio||"");
+          var dx0 = String(g0.detalle||"");
+          if(dx0 && dx0 !== det0) det0 += " · " + dx0;
+          var pac0 = (rs.length===1) ? String(rs[0].paciente||"") : (rs.length>1 ? rs.length+" paciente(s)" : "");
+          f.push([sede, f0, emp0, String(g0.uf||""), pac0, det0, v0]);
+          if(rs.length>1) rs.forEach(function(r0){
+            if(!(r0.paciente||r0.pac)) return;
+            f.push([sede, String(r0.fecha||"").slice(0,10), String(r0.emp||""), "PACIENTE",
+                    String(r0.paciente||r0.pac||""), String(r0.detalle||det0), 0]);
+          });
+        });
+      }catch(e){}
       if(!t && !f.length) return;
       med[x.m] = {t:t, f:f};
       total += t;
@@ -22948,7 +22973,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-09 · 51';
+  var VER = '2026-12-09 · 52';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
