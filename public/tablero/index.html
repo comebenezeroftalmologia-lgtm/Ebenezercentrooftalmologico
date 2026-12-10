@@ -1958,6 +1958,9 @@ function editar(k, bl, i){
 }
 $("busca").addEventListener("input", lista);
 kpis(); lista(); estado();
+try{ window.__ficha = { db:db, FB:FB, base:BASE, bloques:BL,
+  nube:function(){ return F; }, cargar:sembrar, refrescar:traer,
+  cambios:async function(){ var s = await FB.getDocs(FB.collection(db,"fichahon_hist")); var r=[]; s.forEach(function(d){ r.push(d.data()); }); return r; } }; }catch(e){}
 })();
 </script>
 </body>
