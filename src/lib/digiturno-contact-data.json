@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-09 15:30:56",
+  "updatedAt": "2026-12-10 07:29:41",
   "sources": {
     "digiturno": "http://192.168.200.11:6663/SGTWidgetGestureApi",
     "contactCenter": "https://pbx.itmsas.com/sonata/service/v1/api"
@@ -462,50 +462,50 @@
       "steps": {
         "step1": {
           "sede1": {
-            "turnos": 1048,
+            "turnos": 1063,
             "espera": 5.3,
             "atencion": 0.0
           },
           "sede2": {
-            "turnos": 1750,
+            "turnos": 1814,
             "espera": 31.1,
             "atencion": 0.0
           }
         },
         "step2": {
           "sede1": {
-            "turnos": 1048,
+            "turnos": 1063,
             "espera": 0.0,
             "atencion": 3.6
           },
           "sede2": {
-            "turnos": 1750,
+            "turnos": 1814,
             "espera": 0.0,
             "atencion": 1.8
           }
         },
         "step3": {
           "sede1": {
-            "turnos": 501,
-            "espera": 13.3,
-            "atencion": 15.3
+            "turnos": 512,
+            "espera": 13.4,
+            "atencion": 15.1
           },
           "sede2": {
-            "turnos": 1228,
-            "espera": 19.9,
-            "atencion": 6.0
+            "turnos": 1250,
+            "espera": 19.7,
+            "atencion": 5.9
           }
         },
         "step4": {
           "sede1": {
-            "turnos": 119,
-            "espera": 34.4,
+            "turnos": 120,
+            "espera": 34.2,
             "atencion": 16.4
           },
           "sede2": {
-            "turnos": 446,
-            "espera": 56.2,
-            "atencion": 11.3
+            "turnos": 447,
+            "espera": 56.1,
+            "atencion": 11.4
           }
         },
         "step5": {
@@ -515,19 +515,19 @@
             "atencion": 0.0
           },
           "sede2": {
-            "turnos": 488,
-            "espera": 18.2,
+            "turnos": 490,
+            "espera": 18.1,
             "atencion": 1.9
           }
         }
       },
       "_extraccion": {
-        "cuando": "2026-12-09 15:30",
+        "cuando": "2026-12-10 07:29",
         "desde": "2026-12-01",
-        "hasta": "2026-12-09",
-        "registros_leidos": 5580,
-        "turnos_sede1": 1668,
-        "turnos_sede2": 3912
+        "hasta": "2026-12-10",
+        "registros_leidos": 5696,
+        "turnos_sede1": 1695,
+        "turnos_sede2": 4001
       }
     }
   ],
@@ -4784,11 +4784,11 @@
           "id": "506012",
           "name": "Mutual Subsidiado",
           "isMutual": true,
-          "recibidas": 1229,
+          "recibidas": 1232,
           "contestadas": 733,
-          "perdidas": 496,
+          "perdidas": 499,
           "esperaMin": 6.4,
-          "slaPct": 16.52,
+          "slaPct": 16.48,
           "agents": [
             {
               "id": "1003",
@@ -4820,11 +4820,11 @@
           "id": "506013",
           "name": "Mutual Contributivo",
           "isMutual": true,
-          "recibidas": 356,
-          "contestadas": 224,
+          "recibidas": 358,
+          "contestadas": 226,
           "perdidas": 132,
           "esperaMin": 5.9,
-          "slaPct": 17.42,
+          "slaPct": 17.88,
           "agents": [
             {
               "id": "1003",
@@ -4849,6 +4849,14 @@
               "contestadas": 49,
               "perdidas": 1,
               "duracionMin": 3.5
+            },
+            {
+              "id": "1005",
+              "name": "Yuranis Castañeda",
+              "timbradas": 2,
+              "contestadas": 2,
+              "perdidas": 0,
+              "duracionMin": 0.3
             }
           ]
         },
@@ -4969,8 +4977,8 @@
         {
           "id": "1005",
           "name": "Yuranis Castañeda",
-          "timbradas": 157,
-          "contestadas": 145,
+          "timbradas": 159,
+          "contestadas": 147,
           "perdidas": 12,
           "duracionMin": 2.7
         },
@@ -4984,11 +4992,5 @@
         }
       ]
     }
-  ],
-  "_parcial": {
-    "intento": "2026-12-09 21:30:59",
-    "digiturno": "FALLO",
-    "contactCenter": "ok",
-    "nota": "La fecha de arriba NO se movio: hay datos sin actualizar."
-  }
+  ]
 }
