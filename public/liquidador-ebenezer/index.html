@@ -20583,6 +20583,36 @@ try{
   function recoger(){
     var D = (window.RESULT && RESULT._datos) || [];
     if(!D.length) return null;
+    /* 10/12/2026 (clasificador unico del 23/11): la unidad funcional MANDA la del informe
+       (ahi viene APOYO TERAPEUTICO), con las excepciones del administrador. Antes el armado
+       etiquetaba con una regla de 3 unidades y los renglones manuales pasaban "Quirofano"/
+       "Sede" crudos: en el Excel salian columnas basura y nunca APOYO TERAPEUTICO. */
+    var UFMAP = {};
+    try{
+      (window.RECORDS||[]).forEach(function(r0){
+        if(!r0 || !r0.uf) return;
+        var k0 = String(r0.fecha||"").slice(0,10)+"|"+String(r0.paciente||"")+"|"+String(r0.detalle||"").slice(0,50);
+        if(UFMAP[k0]==null) UFMAP[k0] = String(r0.uf||"").trim();
+      });
+    }catch(e){}
+    function ufNorm(u){
+      u = String(u||"").toUpperCase();
+      if(/TERAPEUT/.test(u)) return "APOYO TERAPEUTICO";
+      if(/DIAGNOST/.test(u)) return "APOYO DIAGNOSTICO";
+      if(/CONSULTA/.test(u)) return "CONSULTA EXTERNA";
+      if(/QUIROFANO|CIRUG|SALAS DE PARTO/.test(u)) return "CIRUGIA";
+      return u;
+    }
+    function ufDe(f10, pac, det, resp){
+      var sv = String(det||"").toUpperCase();
+      if(/PREANEST/.test(sv)) return "CONSULTA EXTERNA";
+      if(/INTRAVITRE/.test(sv)) return "CIRUGIA";
+      if(/QUERATECTOMIA|QUERATOMILEUSIS|REFRACTIV|PRK|LASIK|LASEK|LENTE |LENTE$|CRISTALINO|CLAREON|EYECRYL|PANOPTIX|VIVITY/.test(sv)) return "CIRUGIA";
+      if(!/CONSULTA/.test(sv) && ((/ANESTESIA/.test(sv) && /JORNADA|TURNO/.test(sv)) || /PACIENTE\(?S?\)? ?EXTRA/.test(sv))) return "CIRUGIA";
+      var u0 = UFMAP[String(f10||"").slice(0,10)+"|"+String(pac||"")+"|"+String(det||"").slice(0,50)];
+      if(u0) return ufNorm(u0);
+      return ufNorm(resp||"");
+    }
     var sede = sedeHoy();
     if(!sede) return null;
     var med = {}, total = 0;
@@ -20656,7 +20686,7 @@ try{
           }
           return;
         }
-        f.push([sede, String(r.f||""), emp, String(r.ufx||r.tipo||""), String(r.pac||""), det, Math.round(r.v||0)]);
+        f.push([sede, String(r.f||""), emp, ufDe(r.f, r.pac, det, ({"Quirófano":"CIRUGIA","Anestesia":"CIRUGIA","Sede":"CONSULTA EXTERNA"})[String(r.ufx||r.tipo||"")] || String(r.ufx||r.tipo||"")), String(r.pac||""), det, Math.round(r.v||0)]);
       });
       (R.cierres||[]).forEach(function(c){
         var tx = String(c.txt||"Ajuste");
@@ -20685,10 +20715,11 @@ try{
           var dx0 = String(g0.detalle||"");
           if(dx0 && dx0 !== det0) det0 += " · " + dx0;
           var pac0 = (rs.length===1) ? String(rs[0].paciente||"") : (rs.length>1 ? rs.length+" paciente(s)" : "");
-          f.push([sede, f0, emp0, String(g0.uf||""), pac0, det0, v0]);
+          var uf0 = ufDe(f0, rs.length?String(rs[0].paciente||""):"", det0, g0.esCir? "CIRUGIA" : "CONSULTA EXTERNA");
+          f.push([sede, f0, emp0, uf0, pac0, det0, v0]);
           if(rs.length>1) rs.forEach(function(r0){
             if(!(r0.paciente||r0.pac)) return;
-            f.push([sede, String(r0.fecha||"").slice(0,10), String(r0.emp||""), "PACIENTE",
+            f.push([sede, String(r0.fecha||"").slice(0,10), String(r0.emp||""), uf0,
                     String(r0.paciente||r0.pac||""), String(r0.detalle||det0), 0]);
           });
         });
@@ -22973,7 +23004,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-09 · 52';
+  var VER = '2026-12-10 · 53';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
