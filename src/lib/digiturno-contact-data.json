@@ -4784,33 +4784,33 @@
           "id": "506012",
           "name": "Mutual Subsidiado",
           "isMutual": true,
-          "recibidas": 1695,
-          "contestadas": 1004,
-          "perdidas": 691,
+          "recibidas": 1756,
+          "contestadas": 1039,
+          "perdidas": 717,
           "esperaMin": 6.8,
-          "slaPct": 17.05,
+          "slaPct": 16.74,
           "agents": [
             {
               "id": "1003",
               "name": "Maria Angelica",
-              "timbradas": 382,
-              "contestadas": 365,
+              "timbradas": 395,
+              "contestadas": 378,
               "perdidas": 17,
               "duracionMin": 4.5
             },
             {
               "id": "1006",
               "name": "Juliam Aguilar",
-              "timbradas": 316,
-              "contestadas": 305,
+              "timbradas": 323,
+              "contestadas": 312,
               "perdidas": 11,
               "duracionMin": 3.8
             },
             {
               "id": "1018",
               "name": "Karen Tatiana",
-              "timbradas": 298,
-              "contestadas": 291,
+              "timbradas": 313,
+              "contestadas": 306,
               "perdidas": 7,
               "duracionMin": 3.4
             },
@@ -4828,33 +4828,33 @@
           "id": "506013",
           "name": "Mutual Contributivo",
           "isMutual": true,
-          "recibidas": 495,
-          "contestadas": 312,
-          "perdidas": 183,
-          "esperaMin": 6.2,
-          "slaPct": 20.0,
+          "recibidas": 506,
+          "contestadas": 322,
+          "perdidas": 184,
+          "esperaMin": 6.1,
+          "slaPct": 20.36,
           "agents": [
             {
               "id": "1003",
               "name": "Maria Angelica",
-              "timbradas": 128,
-              "contestadas": 126,
+              "timbradas": 133,
+              "contestadas": 131,
               "perdidas": 2,
-              "duracionMin": 4.5
+              "duracionMin": 4.6
             },
             {
               "id": "1006",
               "name": "Juliam Aguilar",
-              "timbradas": 92,
-              "contestadas": 90,
+              "timbradas": 94,
+              "contestadas": 92,
               "perdidas": 2,
-              "duracionMin": 3.7
+              "duracionMin": 3.8
             },
             {
               "id": "1018",
               "name": "Karen Tatiana",
-              "timbradas": 80,
-              "contestadas": 79,
+              "timbradas": 83,
+              "contestadas": 82,
               "perdidas": 1,
               "duracionMin": 3.6
             },
@@ -4880,25 +4880,25 @@
           "id": "506014",
           "name": "PYP (Particular y Prepagada) y Ecopetrol",
           "isMutual": false,
-          "recibidas": 446,
-          "contestadas": 435,
+          "recibidas": 457,
+          "contestadas": 446,
           "perdidas": 11,
           "esperaMin": 0.4,
-          "slaPct": 90.81,
+          "slaPct": 91.03,
           "agents": [
             {
               "id": "1005",
               "name": "Yuranis Castañeda",
-              "timbradas": 212,
-              "contestadas": 197,
-              "perdidas": 15,
+              "timbradas": 220,
+              "contestadas": 204,
+              "perdidas": 16,
               "duracionMin": 2.7
             },
             {
               "id": "1001",
               "name": "Fabiola Bustos",
-              "timbradas": 147,
-              "contestadas": 142,
+              "timbradas": 150,
+              "contestadas": 145,
               "perdidas": 5,
               "duracionMin": 3.5
             },
@@ -4921,10 +4921,10 @@
             {
               "id": "1003",
               "name": "Maria Angelica",
-              "timbradas": 15,
-              "contestadas": 14,
+              "timbradas": 16,
+              "contestadas": 15,
               "perdidas": 1,
-              "duracionMin": 5.0
+              "duracionMin": 4.9
             }
           ]
         },
@@ -4932,12 +4932,20 @@
           "id": "506015",
           "name": "Cirugía Refractiva",
           "isMutual": false,
-          "recibidas": 18,
-          "contestadas": 17,
+          "recibidas": 19,
+          "contestadas": 18,
           "perdidas": 1,
           "esperaMin": 0.2,
-          "slaPct": 94.44,
+          "slaPct": 94.74,
           "agents": [
+            {
+              "id": "1001",
+              "name": "Fabiola Bustos",
+              "timbradas": 6,
+              "contestadas": 6,
+              "perdidas": 0,
+              "duracionMin": 3.9
+            },
             {
               "id": "1005",
               "name": "Yuranis Castañeda",
@@ -4953,14 +4961,6 @@
               "contestadas": 6,
               "perdidas": 0,
               "duracionMin": 5.9
-            },
-            {
-              "id": "1001",
-              "name": "Fabiola Bustos",
-              "timbradas": 5,
-              "contestadas": 5,
-              "perdidas": 0,
-              "duracionMin": 4.2
             }
           ]
         }
@@ -4969,44 +4969,50 @@
         {
           "id": "1003",
           "name": "Maria Angelica",
-          "timbradas": 525,
-          "contestadas": 505,
+          "timbradas": 544,
+          "contestadas": 524,
           "perdidas": 20,
           "duracionMin": 4.5
         },
         {
           "id": "1018",
           "name": "Karen Tatiana",
-          "timbradas": 447,
-          "contestadas": 438,
+          "timbradas": 465,
+          "contestadas": 456,
           "perdidas": 9,
           "duracionMin": 3.5
         },
         {
           "id": "1006",
           "name": "Juliam Aguilar",
-          "timbradas": 428,
-          "contestadas": 415,
+          "timbradas": 437,
+          "contestadas": 424,
           "perdidas": 13,
           "duracionMin": 3.8
         },
         {
           "id": "1005",
           "name": "Yuranis Castañeda",
-          "timbradas": 221,
-          "contestadas": 206,
-          "perdidas": 15,
+          "timbradas": 229,
+          "contestadas": 213,
+          "perdidas": 16,
           "duracionMin": 2.7
         },
         {
           "id": "1001",
           "name": "Fabiola Bustos",
-          "timbradas": 214,
-          "contestadas": 204,
+          "timbradas": 218,
+          "contestadas": 208,
           "perdidas": 10,
           "duracionMin": 3.5
         }
       ]
     }
-  ]
+  ],
+  "_parcial": {
+    "intento": "2026-12-14 13:58:42",
+    "digiturno": "FALLO",
+    "contactCenter": "ok",
+    "nota": "La fecha de arriba NO se movio: hay datos sin actualizar."
+  }
 }
