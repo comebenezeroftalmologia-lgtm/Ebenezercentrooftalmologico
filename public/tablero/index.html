@@ -5,20 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Ficha técnica de honorarios · Centro Oftalmológico Ebenezer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--azul:#2563EB;--osc:#0E245E;--tinta:#0F172A;--gris:#64748B;--linea:#E6EEF8;--fondo:#F8FAFC;}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--fondo);color:var(--tinta)}
+body{margin:0;font:14px/1.5 Inter,system-ui,Segoe UI,Roboto,sans-serif;background:var(--fondo);color:var(--tinta)}
 .wrap{max-width:1180px;margin:0 auto;padding:22px 18px 60px}
 h1{margin:0 0 2px;font-size:22px;color:var(--osc);letter-spacing:-.01em}
 .sub{font-size:12.5px;color:var(--gris);margin:0 0 16px}
-.enc{display:flex;align-items:flex-start;gap:14px}
-.enc .ic{width:44px;height:44px;border-radius:12px;background:var(--azul);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}
-.kpis{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 16px}
-.kpi{background:#fff;border:1px solid var(--linea);border-radius:14px;padding:10px 16px;box-shadow:0 2px 12px rgba(14,36,94,.04)}
-.kpi b{display:block;font-size:20px;color:var(--osc)}
-.kpi span{font-size:11px;color:var(--gris);text-transform:uppercase;letter-spacing:.08em;font-weight:700}
-.kpi.amb b{color:#B45309}
+.hero{position:relative;overflow:hidden;background:linear-gradient(to right,#EEF4FD,#E5EFFC,#D4E5FA);border:1px solid #D5E3F7;border-radius:18px;padding:20px 24px;margin:0 0 16px}
+.hero .kick{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#47597A;margin:0 0 6px}
+.hero h1{font-size:28px;font-weight:600;letter-spacing:-.02em;color:var(--osc);margin:0 0 4px}
+.hero .sub{font-size:13.5px;font-weight:500;color:#47597A;margin:0;max-width:760px}
+.hero .acc{position:absolute;top:18px;right:22px;display:flex;gap:8px}
+.enc{display:flex;align-items:center;gap:14px}
+.av{width:44px;height:44px;border-radius:50%;background:#EBF3FE;color:#1D4ED8;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;flex:none;border:1px solid #D5E3F7}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:0 0 16px}
+.kpi{position:relative;background:#fff;border:1px solid var(--linea);border-radius:16px;padding:18px 20px;box-shadow:0 2px 12px rgba(14,36,94,.04);text-align:left;font:inherit;color:inherit}
+.kpi .lab{display:block;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--gris);padding-right:40px}
+.kpi .val{display:block;font-size:30px;font-weight:600;letter-spacing:-.02em;color:var(--tinta);margin:6px 0 8px;line-height:1.1}
+.kpi .cap{display:inline-block;font-size:11px;font-weight:600;border-radius:12px;padding:2px 8px;background:#EBF3FE;color:#1D4ED8}
+.kpi .ico{position:absolute;top:16px;right:16px;width:36px;height:36px;border-radius:10px;background:#EBF3FE;color:#2563EB;display:flex;align-items:center;justify-content:center}
+.kpi .ico svg{width:18px;height:18px}
+.kpi.amb{cursor:pointer;border-color:#F3D9A4}
+.kpi.amb .val{color:#B45309}.kpi.amb .ico{background:#FFF6E6;color:#B45309}.kpi.amb .cap{background:#FFF6E6;color:#B45309}
+.kpi.amb:hover{box-shadow:0 10px 28px rgba(180,83,9,.10)}
+.kpi.amb.on{background:#FFFBEB;border-color:#E9B949}
+.filtro{display:flex;align-items:center;gap:10px;background:#FFFBEB;border:1px solid #F3D9A4;color:#92400E;border-radius:12px;padding:8px 14px;font-size:12.5px;font-weight:600;margin:0 0 12px}
+.filtro button{margin-left:auto}
+.hist td{font-size:12px}
+.hero .kick .estado{text-transform:none;letter-spacing:0}
 .busca{width:100%;padding:10px 14px;border:1px solid #CBD8EE;border-radius:12px;font:inherit;background:#fff;color:var(--osc);box-shadow:0 1px 4px rgba(14,36,94,.04);margin:0 0 14px}
 .busca:focus{outline:none;border-color:var(--azul)}
 .med{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--linea);border-left:4px solid var(--azul);border-radius:14px;padding:12px 16px;margin:0 0 8px;cursor:pointer;transition:box-shadow .15s,transform .15s}
@@ -77,19 +94,19 @@ dialog .nota{font-size:11.5px;color:var(--gris);margin:4px 0 0}
 #velo p{margin:0 0 14px;font-size:12.5px;color:var(--gris)}
 #velo input{width:100%;padding:9px 11px;border:1px solid #CBD8EE;border-radius:10px;font:inherit;margin:0 0 10px}
 #velo .err{color:#B3261E;font-size:12px;min-height:16px;margin:0 0 6px}
-@media(max-width:760px){.med .chips{display:none}}
+@media(max-width:760px){.kpis{grid-template-columns:1fr 1fr;gap:10px}.kpi{padding:14px 14px}.kpi .val{font-size:24px}.kpi .ico{display:none}.kpi .lab{padding-right:0}.kpi.amb{grid-column:1/-1}.med .chips{display:none}.hero .acc{position:static;margin-top:12px}.hero h1{font-size:23px}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="enc">
-    <div class="ic">&#128216;</div>
-    <div style="flex:1">
-      <h1>Ficha técnica de honorarios</h1>
-      <p class="sub">La ficha manda: lo que está escrito aquí es lo que se paga. Un renglón sin valor escrito no se paga a ciegas: sale a decisiones. <span id="estado"></span></p>
-    </div>
+  <div class="hero" id="hero">
+    <div class="kick"><span>WorkCenter · Liquidación de honorarios</span><span id="estado"></span></div>
+    <h1>Ficha técnica de honorarios</h1>
+    <p class="sub">La ficha manda: lo que está escrito aquí es lo que se paga. Un renglón sin valor escrito no se paga a ciegas: sale a decisiones.</p>
+    <div class="acc" id="accHero"></div>
   </div>
   <div class="kpis" id="kpis"></div>
+  <div id="filtroBar"></div>
   <input class="busca" id="busca" placeholder="Buscar un médico…">
   <div id="lista"></div>
   <div id="detalle" style="display:none"></div>
@@ -1704,7 +1721,7 @@ function mny(n){ return "$ " + Math.round(Number(n)||0).toLocaleString("es-CO");
 function esAdmin(){ return !!(PERFIL && PERFIL.estado==="activo" && PERFIL.rol==="gerencia"); }
 function quien(){ return (PERFIL && PERFIL.nombre) || (USER && USER.email) || ""; }
 function idDe(n){ return String(n).normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Za-z0-9]+/g,"_").toUpperCase().slice(0,100); }
-function nomDe(k){ return cap((F[k] && F[k].nombre) || k); }
+function nomDe(k){ return cap(String((F[k] && F[k].nombre) || k).replace(/^\s*(DRA?\.?)\s+/i,'')); }
 
 app = FB.initializeApp(CFG); auth = FB.getAuth(app); db = FB.getFirestore(app);
 FB.onAuthStateChanged(auth, async function(u){
@@ -1739,8 +1756,8 @@ function estado(){
   var e = $("estado");
   if(!USER){ e.innerHTML = '<span class="estado e-ro">Entre para ver la ficha</span>'; return; }
   e.innerHTML = esAdmin()
-    ? '<span class="estado e-ok">' + (NUBE?"Ficha en la nube":"Sin guardar en la nube todavía") + ' · usted puede editarla</span>'
-    : '<span class="estado e-ro">Solo consulta · los cambios los hace el administrador</span>';
+    ? '<span class="estado e-ok" style="letter-spacing:0;text-transform:none">' + (NUBE?"En la nube":"Sin guardar en la nube") + ' · usted puede editarla</span>'
+    : '<span class="estado e-ro" style="letter-spacing:0;text-transform:none">Solo consulta</span>';
 }
 async function guardar(k, motivo){
   if(!esAdmin()) throw new Error("solo el administrador cambia la ficha");
@@ -1772,28 +1789,47 @@ async function sembrar(){
   await traer(); estado(); kpis(); lista();
   alert("Listo: la ficha de "+ks.length+" médicos quedó en la nube.");
 }
+var FILTRO = false;
+var ICO = {
+  med:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
+  tar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+  jor:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+  len:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>',
+  ale:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>'
+};
+function svDe(m){ return (m.sin_valor||[]).length + (m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}).length; }
 function kpis(){
-  var t={a:0,j:0,l:0,s:0};
-  NOMS.forEach(function(k){ var m=F[k]; t.a+=(m.tarifas||[]).length; t.j+=(m.jornadas||[]).length; t.l+=(m.lentes||[]).length; t.s+=(m.sin_valor||[]).length; t.s+=(m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}).length; });
+  var t={a:0,j:0,l:0,lv:0,s:0,ms:0};
+  NOMS.forEach(function(k){ var m=F[k]; t.a+=(m.tarifas||[]).length; t.j+=(m.jornadas||[]).length; t.l+=(m.lentes||[]).length;
+    var sv=svDe(m); t.s+=sv; if(sv) t.ms++; t.lv+=(m.lentes||[]).length-(m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}).length; });
+  function card(lab,val,cap,ico,extra){ return '<div class="kpi'+(extra||'')+'"><span class="lab">'+lab+'</span><span class="val">'+val.toLocaleString('es-CO')+'</span><span class="cap">'+cap+'</span><span class="ico">'+ico+'</span></div>'; }
   $("kpis").innerHTML =
-    '<div class="kpi"><b>'+NOMS.length+'</b><span>Médicos</span></div>'+
-    '<div class="kpi"><b>'+t.a+'</b><span>Tarifas</span></div>'+
-    '<div class="kpi"><b>'+t.j+'</b><span>Jornadas y agendas</span></div>'+
-    '<div class="kpi"><b>'+t.l+'</b><span>Lentes</span></div>'+
-    '<div class="kpi amb"><b>'+t.s+'</b><span>Sin valor · a decisiones</span></div>'+
-    ((esAdmin() && !NUBE)? '<div class="kpi" style="display:flex;align-items:center"><button class="btn p" id="btnSem">Guardar la ficha en la nube</button></div>' : '');
+    card('Médicos', NOMS.length, 'Con ficha técnica', ICO.med)+
+    card('Tarifas', t.a, 'Con valor escrito', ICO.tar)+
+    card('Jornadas y agendas', t.j, 'Turnos pactados', ICO.jor)+
+    card('Lentes', t.l, t.lv+' con valor a liquidar', ICO.len)+
+    '<button type="button" id="kSv" class="kpi amb'+(FILTRO?' on':'')+'"><span class="lab">Sin valor · a decisiones</span><span class="val">'+t.s.toLocaleString('es-CO')+'</span><span class="cap">'+(FILTRO?'Ver todos los médicos':'Ver los '+t.ms+' médicos')+'</span><span class="ico">'+ICO.ale+'</span></button>';
+  $("kSv").addEventListener("click", function(){ FILTRO=!FILTRO; kpis(); lista(); });
+  var a = [];
+  if(esAdmin()) a.push('<button class="btn p" id="btnNuevo">+ Nuevo médico</button>');
+  if(esAdmin() && !NUBE) a.push('<button class="btn" id="btnSem">Guardar la ficha en la nube</button>');
+  $("accHero").innerHTML = a.join('');
   var b = $("btnSem"); if(b) b.addEventListener("click", sembrar);
+  var nb = $("btnNuevo"); if(nb) nb.addEventListener("click", nuevoMedico);
 }
 function lista(){
   var q = ($("busca").value||"").trim().toUpperCase(), h = [];
+  $("filtroBar").innerHTML = FILTRO ? '<div class="filtro">Mostrando solo los médicos con renglones sin valor escrito.<button class="btn ch" id="fTodos">Ver todos</button></div>' : '';
+  var ft = $("fTodos"); if(ft) ft.addEventListener('click', function(){ FILTRO=false; kpis(); lista(); });
   NOMS.forEach(function(k){
     var m = F[k];
+    if(FILTRO && !svDe(m)) return;
     if(q && (nomDe(k).toUpperCase().indexOf(q)<0 && k.indexOf(q)<0)) return;
     var c = [];
-    if((m.tarifas||[]).length) c.push('<span class="chip c-azul">'+m.tarifas.length+' tarifas</span>');
-    if((m.jornadas||[]).length) c.push('<span class="chip c-verde">'+m.jornadas.length+' jornadas</span>');
-    if((m.lentes||[]).length) c.push('<span class="chip c-lila">'+m.lentes.length+' lentes</span>');
-    if((m.imagenes||[]).length) c.push('<span class="chip c-gris">'+m.imagenes.length+' imágenes</span>');
+    if((m.tarifas||[]).length) c.push('<span class="chip c-azul">'+m.tarifas.length+(m.tarifas.length===1?' tarifa':' tarifas')+'</span>');
+    if((m.jornadas||[]).length) c.push('<span class="chip c-verde">'+m.jornadas.length+(m.jornadas.length===1?' jornada':' jornadas')+'</span>');
+    if((m.lentes||[]).length) c.push('<span class="chip c-lila">'+m.lentes.length+(m.lentes.length===1?' lente':' lentes')+'</span>');
+    if((m.imagenes||[]).length) c.push('<span class="chip c-gris">'+m.imagenes.length+(m.imagenes.length===1?' imagen':' imágenes')+'</span>');
     var _ls=(m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}).length;
     if((m.sin_valor||[]).length+_ls) c.push('<span class="chip c-amb">'+((m.sin_valor||[]).length+_ls)+' sin valor</span>');
     h.push('<div class="med" data-k="'+esc(k)+'"><div class="nom">'+esc(nomDe(k))+
@@ -1857,25 +1893,28 @@ function detalle(k){
   ABIERTO = k;
   var m = F[k]; if(!m) return;
   var h = ['<button class="btn" id="volver">← Volver a la lista</button>'];
-  h.push('<div class="enc" style="margin:14px 0"><div class="ic">🩺</div><div style="flex:1"><h1 style="font-size:19px">'+esc(nomDe(k))+'</h1>'+
+  var ini = nomDe(k).replace(/^(DR\.?|DRA\.?)\s+/i,'').split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w[0];}).join('').toUpperCase();
+  h.push('<div class="enc" style="margin:14px 0"><div class="av">'+esc(ini)+'</div><div style="flex:1"><h1 style="font-size:21px;font-weight:600">'+esc(nomDe(k))+'</h1>'+
     '<p class="sub" style="margin:0">'+esc(cap(m.especialidad||''))+(m._por? ' · último cambio: '+esc(m._por)+(m._el?' el '+esc(String(m._el).slice(0,10)):'') : '')+'</p></div></div>');
   var n = 1;
   h.push(bloque(n++, 'Tarifas por servicio', tabTarifas(m.tarifas||[], 'tarifas'), (m.tarifas||[]).length, 'tarifas'));
   h.push(bloque(n++, 'Jornadas y agendas', tabJornadas(m.jornadas||[]), (m.jornadas||[]).length, 'jornadas'));
   if((m.lentes||[]).length) h.push(bloque(n++, 'Lentes — lo que se le liquida', tabLentes(m.lentes), m.lentes.length, 'lentes'));
-  var tx = (m.observaciones||[]).concat(m.notas||[]);
-  h.push(bloque(n++, 'Observaciones', tabTextos(tx, 'observaciones'), tx.length, 'observaciones'));
+  var nObs = (m.observaciones||[]).length + (m.notas||[]).length;
+  h.push(bloque(n++, 'Observaciones', tabTextos(m.observaciones||[], 'observaciones') + ((m.notas||[]).length? tabTextos(m.notas, 'notas') : ''), nObs, 'observaciones'));
   if((m.imagenes||[]).length){
     var im = (m.imagenes||[]).map(function(x){ return '<div class="img"><p>'+esc(x.titulo||'')+'</p><img src="'+x.src+'" alt="'+esc(x.titulo||'')+'"></div>'; }).join('');
     h.push(bloque(n++, 'Imágenes de la ficha', im, m.imagenes.length, null));
   }
-  h.push(bloque('⚠', 'Sin valor escrito — no se paga a ciegas, sale a decisiones', tabSinValor(m.sin_valor||[]), (m.sin_valor||[]).length, 'sin_valor', true));
+  h.push(bloque('!', 'Sin valor escrito — no se paga a ciegas, sale a decisiones', tabSinValor(m.sin_valor||[]), (m.sin_valor||[]).length, 'sin_valor', true));
+  h.push('<div class="bloque"><div class="cab"><span class="num">'+(n++)+'</span><h2>Historial de cambios</h2><span class="der"><span class="cnt" id="hCnt"></span></span></div><div id="hCue"><div class="vacio">Cargando…</div></div></div>');
   var d = $("detalle"); d.innerHTML = h.join(''); d.style.display='';
-  $("lista").style.display='none'; $("busca").style.display='none'; $("kpis").style.display='none';
+  $("lista").style.display='none'; $("busca").style.display='none'; $("kpis").style.display='none'; $("filtroBar").style.display='none';
+  historial(k);
   window.scrollTo(0,0);
   $("volver").addEventListener('click', function(){
     ABIERTO=null; d.style.display='none';
-    $("lista").style.display=''; $("busca").style.display=''; $("kpis").style.display='';
+    $("lista").style.display=''; $("busca").style.display=''; $("kpis").style.display=''; $("filtroBar").style.display='';
     kpis(); lista();
   });
   if(esAdmin()){
@@ -1892,9 +1931,10 @@ var CAMPOS = {
   sin_valor: [['servicio','Servicio','t'],['tipo','Tipo','t'],['empresa','Empresa','t'],['dice','Lo que dice la ficha','t'],['cantidad','Cantidad / frecuencia','t'],['obs','Observación','a']],
   jornadas:  [['servicio','Servicio','t'],['dia','Día','t'],['jornada','Jornada','t'],['cant','Pacientes','t']],
   lentes:    [['lente','Lente','t'],['marca','Marca','t'],['compra','Precio de compra','n'],['pagado_pcte','Pagó el paciente','n'],['diferencia','Diferencia','n'],['valor','Se le liquida','n']],
-  observaciones: [['__txt','Observación','a']]
+  observaciones: [['__txt','Observación','a']],
+  notas: [['__txt','Nota','a']]
 };
-var TIT = {tarifas:'tarifa', sin_valor:'renglón sin valor', jornadas:'jornada', lentes:'lente', observaciones:'observación'};
+var TIT = {tarifas:'tarifa', sin_valor:'renglón sin valor', jornadas:'jornada', lentes:'lente', observaciones:'observación', notas:'nota'};
 function num(v){
   var s = String(v==null?'':v).trim();
   if(s==='') return null;
@@ -1907,7 +1947,7 @@ function num(v){
 function editar(k, bl, i){
   if(!esAdmin() || !CAMPOS[bl]) return;
   var m = F[k], arr = m[bl] = m[bl] || [];
-  var nuevo = (i<0), txtBl = (bl==='observaciones');
+  var nuevo = (i<0), txtBl = (bl==='observaciones' || bl==='notas');
   var r = nuevo ? {} : (txtBl ? {__txt: arr[i]} : Object.assign({}, arr[i]));
   var dlg = $("dlg"), h = ['<div class="cab">'+(nuevo?'Agregar':'Editar')+' '+TIT[bl]+' — '+esc(nomDe(k))+'</div><div class="cue">'];
   CAMPOS[bl].forEach(function(c){
@@ -1955,6 +1995,47 @@ function editar(k, bl, i){
     var que = (nuevo?'Agregó ':'Cambió ')+TIT[bl]+': '+String(o.servicio||o.lente||o.__txt||o.dia||'').slice(0,70)+'. Motivo: '+(($("f__mot").value)||'(sin motivo)');
     try{ await guardar(k, que); dlg.close(); detalle(k); }
     catch(e){ alert("No se pudo guardar: "+(e.message||e)); }
+  };
+}
+async function historial(k){
+  var m = F[k], cue = $("hCue"), cnt = $("hCnt"); if(!cue) return;
+  try{
+    var s = await FB.getDocs(FB.collection(db,"fichahon_hist")), r = [];
+    s.forEach(function(d){ var x = d.data(); if(x && x.hoja===m.hoja) r.push(x); });
+    r.sort(function(a,b){ return String(b.el).localeCompare(String(a.el)); });
+    if(ABIERTO!==k) return;
+    cnt.textContent = r.length;
+    if(!r.length){ cue.innerHTML = '<div class="vacio">Sin cambios desde que se cargó del Excel oficial.</div>'; return; }
+    cue.innerHTML = '<div class="tb"><table class="hist"><tr><th>Fecha</th><th>Quién</th><th>Qué cambió</th></tr>' +
+      r.map(function(x){ var f = new Date(x.el); var fx = isNaN(f)? String(x.el||'') : f.toLocaleDateString('es-CO')+' '+f.toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});
+        return '<tr><td class="e" style="white-space:nowrap">'+esc(fx)+'</td><td><b>'+esc(x.por||'')+'</b></td><td class="o">'+esc(x.que||'')+'</td></tr>'; }).join('') +
+      '</table></div>';
+  }catch(e){ cue.innerHTML = '<div class="vacio">No se pudo leer el historial.</div>'; }
+}
+function nuevoMedico(){
+  if(!esAdmin()) return;
+  var dlg = $("dlg");
+  dlg.innerHTML = '<div class="cab">Nuevo médico</div><div class="cue">'+
+    '<label>Nombre completo</label><input id="nm_nom" placeholder="Ej.: Juan Pérez Gómez">'+
+    '<label>Especialidad</label><input id="nm_esp" placeholder="Ej.: Retinología">'+
+    '<label>Por qué se crea (queda en el historial)</label><input id="nm_mot" placeholder="Ej.: ingresa en diciembre, contrato firmado el 12/12">'+
+    '<p class="nota">Se crea la ficha vacía. Después le agrega las tarifas, jornadas y lentes con «+ Agregar».</p>'+
+    '</div><div class="pie2"><button class="btn" id="dNo">Cancelar</button><button class="btn p" id="dSi">Crear ficha</button></div>';
+  dlg.showModal();
+  $("dNo").onclick = function(){ dlg.close(); };
+  $("dSi").onclick = async function(){
+    var nom = $("nm_nom").value.trim(), esp = $("nm_esp").value.trim();
+    if(nom.length < 5){ alert("Escriba el nombre completo."); return; }
+    var hoja = nom.toUpperCase().replace(/\s+/g,' ');
+    var ya = NOMS.find(function(x){ return idDe(x)===idDe(hoja) || idDe(F[x].nombre||'')===idDe(nom); });
+    if(ya){ alert("Ya existe una ficha con ese nombre."); return; }
+    F[hoja] = {hoja:hoja, nombre:nom, especialidad:esp};
+    BL.forEach(function(b){ F[hoja][b] = []; });
+    try{
+      await guardar(hoja, 'Creó la ficha de '+nom+(esp?' ('+esp+')':'')+'. Motivo: '+($("nm_mot").value.trim()||'(sin motivo)'));
+      NOMS = Object.keys(F).sort(function(a,b){ return (F[a].nombre||a).localeCompare(F[b].nombre||b); });
+      dlg.close(); kpis(); lista(); detalle(hoja);
+    }catch(e){ delete F[hoja]; alert("No se pudo crear: "+(e.message||e)); }
   };
 }
 $("busca").addEventListener("input", lista);
