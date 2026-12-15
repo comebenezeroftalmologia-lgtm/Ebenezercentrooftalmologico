@@ -35,6 +35,13 @@ h1{margin:0 0 2px;font-size:22px;color:var(--osc);letter-spacing:-.01em}
 .filtro{display:flex;align-items:center;gap:10px;background:#FFFBEB;border:1px solid #F3D9A4;color:#92400E;border-radius:12px;padding:8px 14px;font-size:12.5px;font-weight:600;margin:0 0 12px}
 .filtro button{margin-left:auto}
 .hist td{font-size:12px}
+.med .ck{width:20px;height:20px;border-radius:6px;border:2px solid #CBD8EE;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:800}
+.med.sel{border-left-color:#B3261E;background:#FFF7F6}.med.sel .ck{background:#B3261E;border-color:#B3261E}
+.selbar{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #F3C9C6;border-radius:12px;padding:10px 14px;margin:0 0 12px;box-shadow:0 8px 24px rgba(14,36,94,.10);font-size:13px;font-weight:600;color:#7F1D1D}
+.selbar .sp{margin-left:auto;display:flex;gap:8px}
+.btn.rojo{color:#B3261E;border-color:#F3C9C6}.btn.rojo.p{background:#B3261E;border-color:#B3261E;color:#fff}
+.ret{margin-top:18px}.ret summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--gris);padding:6px 0}
+.ret .med{border-left-color:#CBD5E1;opacity:.75;cursor:default}
 .hero .kick .estado{text-transform:none;letter-spacing:0}
 .busca{width:100%;padding:10px 14px;border:1px solid #CBD8EE;border-radius:12px;font:inherit;background:#fff;color:var(--osc);box-shadow:0 1px 4px rgba(14,36,94,.04);margin:0 0 14px}
 .busca:focus{outline:none;border-color:var(--azul)}
@@ -1745,7 +1752,8 @@ async function traer(){
   try{
     var s = await FB.getDocs(FB.collection(db,"fichahon")), n=0, nv={};
     s.forEach(function(d){ var x=d.data(); if(!x||!x.hoja) return;
-      var o = {hoja:x.hoja, nombre:x.nombre||x.hoja, especialidad:x.especialidad||"", _por:x.por||"", _el:x.actualizado||""};
+      var o = {hoja:x.hoja, nombre:x.nombre||x.hoja, especialidad:x.especialidad||"", _por:x.por||"", _el:x.actualizado||"",
+        retirado:!!x.retirado, retiradoPor:x.retiradoPor||"", retiradoEl:x.retiradoEl||"", retiradoMotivo:x.retiradoMotivo||""};
       BL.forEach(function(b){ o[b] = x[b] || []; });
       nv[x.hoja] = o; n++; });
     if(n){ F = nv; NUBE = true; } else { F = JSON.parse(JSON.stringify(BASE)); NUBE = false; }
@@ -1762,7 +1770,8 @@ function estado(){
 async function guardar(k, motivo){
   if(!esAdmin()) throw new Error("solo el administrador cambia la ficha");
   var m = F[k], doc = {hoja:m.hoja, nombre:m.nombre, especialidad:m.especialidad,
-    por:quien(), actualizado:new Date().toISOString()};
+    por:quien(), actualizado:new Date().toISOString(),
+    retirado:!!m.retirado, retiradoPor:m.retiradoPor||"", retiradoEl:m.retiradoEl||"", retiradoMotivo:m.retiradoMotivo||""};
   BL.forEach(function(b){ doc[b] = m[b] || []; });
   await FB.setDoc(FB.doc(db,"fichahon", idDe(m.hoja)), doc);
   m._por = doc.por; m._el = doc.actualizado; NUBE = true;
@@ -1797,31 +1806,38 @@ var ICO = {
   len:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>',
   ale:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>'
 };
+var SEL = null;
+function activos(){ return NOMS.filter(function(k){ return !F[k].retirado; }); }
+function retirados(){ return NOMS.filter(function(k){ return F[k].retirado; }); }
 function svDe(m){ return (m.sin_valor||[]).length + (m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}).length; }
 function kpis(){
   var t={a:0,j:0,l:0,lv:0,s:0,ms:0};
-  NOMS.forEach(function(k){ var m=F[k]; t.a+=(m.tarifas||[]).length; t.j+=(m.jornadas||[]).length; t.l+=(m.lentes||[]).length;
+  activos().forEach(function(k){ var m=F[k]; t.a+=(m.tarifas||[]).length; t.j+=(m.jornadas||[]).length; t.l+=(m.lentes||[]).length;
     var sv=svDe(m); t.s+=sv; if(sv) t.ms++; t.lv+=(m.lentes||[]).length-(m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}).length; });
   function card(lab,val,cap,ico,extra){ return '<div class="kpi'+(extra||'')+'"><span class="lab">'+lab+'</span><span class="val">'+val.toLocaleString('es-CO')+'</span><span class="cap">'+cap+'</span><span class="ico">'+ico+'</span></div>'; }
   $("kpis").innerHTML =
-    card('Médicos', NOMS.length, 'Con ficha técnica', ICO.med)+
+    card('Médicos', activos().length, 'Con ficha técnica', ICO.med)+
     card('Tarifas', t.a, 'Con valor escrito', ICO.tar)+
     card('Jornadas y agendas', t.j, 'Turnos pactados', ICO.jor)+
     card('Lentes', t.l, t.lv+' con valor a liquidar', ICO.len)+
     '<button type="button" id="kSv" class="kpi amb'+(FILTRO?' on':'')+'"><span class="lab">Sin valor · a decisiones</span><span class="val">'+t.s.toLocaleString('es-CO')+'</span><span class="cap">'+(FILTRO?'Ver todos los médicos':'Ver los '+t.ms+' médicos')+'</span><span class="ico">'+ICO.ale+'</span></button>';
   $("kSv").addEventListener("click", function(){ FILTRO=!FILTRO; kpis(); lista(); });
   var a = [];
-  if(esAdmin()) a.push('<button class="btn p" id="btnNuevo">+ Nuevo médico</button>');
+  if(esAdmin()) a.push('<button class="btn rojo" id="btnQuitar">'+(SEL?'Cancelar':'Quitar médicos')+'</button><button class="btn p" id="btnNuevo">+ Nuevo médico</button>');
   if(esAdmin() && !NUBE) a.push('<button class="btn" id="btnSem">Guardar la ficha en la nube</button>');
   $("accHero").innerHTML = a.join('');
   var b = $("btnSem"); if(b) b.addEventListener("click", sembrar);
   var nb = $("btnNuevo"); if(nb) nb.addEventListener("click", nuevoMedico);
+  var qb = $("btnQuitar"); if(qb) qb.addEventListener("click", function(){ SEL = SEL? null : {}; kpis(); lista(); });
 }
 function lista(){
   var q = ($("busca").value||"").trim().toUpperCase(), h = [];
   $("filtroBar").innerHTML = FILTRO ? '<div class="filtro">Mostrando solo los médicos con renglones sin valor escrito.<button class="btn ch" id="fTodos">Ver todos</button></div>' : '';
   var ft = $("fTodos"); if(ft) ft.addEventListener('click', function(){ FILTRO=false; kpis(); lista(); });
-  NOMS.forEach(function(k){
+  var nSel = SEL? Object.keys(SEL).length : 0;
+  if(SEL) $("filtroBar").innerHTML += '<div class="selbar">Toque los médicos que quiere quitar · '+nSel+' seleccionado'+(nSel===1?'':'s')+
+    '<span class="sp"><button class="btn ch" id="sTodos">Seleccionar todos</button><button class="btn ch" id="sNo">Cancelar</button><button class="btn ch rojo p" id="sSi"'+(nSel?'':' disabled')+'>Quitar '+nSel+'</button></span></div>';
+  activos().forEach(function(k){
     var m = F[k];
     if(FILTRO && !svDe(m)) return;
     if(q && (nomDe(k).toUpperCase().indexOf(q)<0 && k.indexOf(q)<0)) return;
@@ -1832,14 +1848,27 @@ function lista(){
     if((m.imagenes||[]).length) c.push('<span class="chip c-gris">'+m.imagenes.length+(m.imagenes.length===1?' imagen':' imágenes')+'</span>');
     var _ls=(m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}).length;
     if((m.sin_valor||[]).length+_ls) c.push('<span class="chip c-amb">'+((m.sin_valor||[]).length+_ls)+' sin valor</span>');
-    h.push('<div class="med" data-k="'+esc(k)+'"><div class="nom">'+esc(nomDe(k))+
+    h.push('<div class="med'+(SEL&&SEL[k]?' sel':'')+'" data-k="'+esc(k)+'">'+(SEL?'<span class="ck">'+(SEL[k]?'✓':'')+'</span>':'')+'<div class="nom">'+esc(nomDe(k))+
       (m.especialidad? '<div class="esp">'+esc(cap(m.especialidad))+'</div>':'')+
       '</div><div class="chips">'+c.join('')+'</div></div>');
   });
-  $("lista").innerHTML = h.join('') || '<div class="vacio">Ningún médico coincide con la búsqueda.</div>';
-  Array.prototype.forEach.call(document.querySelectorAll('.med'), function(el){
-    el.addEventListener('click', function(){ detalle(el.getAttribute('data-k')); });
+  var rt = retirados();
+  var hr = rt.length? '<details class="ret"><summary>Médicos quitados ('+rt.length+')</summary>'+rt.map(function(k){ var m=F[k];
+      return '<div class="med" data-r="'+esc(k)+'"><div class="nom">'+esc(nomDe(k))+'<div class="esp">Quitado por '+esc(m.retiradoPor||'')+(m.retiradoEl?' el '+esc(String(m.retiradoEl).slice(0,10)):'')+(m.retiradoMotivo?' · '+esc(m.retiradoMotivo):'')+'</div></div>'+
+        (esAdmin()?'<button class="btn ch" data-rest="'+esc(k)+'">Volver a poner</button>':'')+'</div>'; }).join('')+'</details>' : '';
+  $("lista").innerHTML = (h.join('') || '<div class="vacio">Ningún médico coincide con la búsqueda.</div>') + hr;
+  Array.prototype.forEach.call(document.querySelectorAll('.med[data-k]'), function(el){
+    el.addEventListener('click', function(){ var k = el.getAttribute('data-k');
+      if(SEL){ if(SEL[k]) delete SEL[k]; else SEL[k]=1; lista(); } else detalle(k); });
   });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-rest]'), function(b){
+    b.addEventListener('click', function(ev){ ev.stopPropagation(); restaurar(b.getAttribute('data-rest')); });
+  });
+  if(SEL){
+    $("sNo").onclick = function(){ SEL=null; kpis(); lista(); };
+    $("sTodos").onclick = function(){ activos().forEach(function(k){ if(!FILTRO || svDe(F[k])) SEL[k]=1; }); lista(); };
+    $("sSi").onclick = function(){ var ks = Object.keys(SEL); if(ks.length) quitarMedicos(ks); };
+  }
 }
 function valTxt(r){
   if(r.valor==null || r.valor===''){ return r.dice ? esc(r.dice) : '—'; }
@@ -1908,7 +1937,9 @@ function detalle(k){
   }
   h.push(bloque('!', 'Sin valor escrito — no se paga a ciegas, sale a decisiones', tabSinValor(m.sin_valor||[]), (m.sin_valor||[]).length, 'sin_valor', true));
   h.push('<div class="bloque"><div class="cab"><span class="num">'+(n++)+'</span><h2>Historial de cambios</h2><span class="der"><span class="cnt" id="hCnt"></span></span></div><div id="hCue"><div class="vacio">Cargando…</div></div></div>');
+  if(esAdmin()) h[0] = '<div style="display:flex;gap:8px"><button class="btn" id="volver">← Volver a la lista</button><button class="btn rojo" id="qUno" style="margin-left:auto">Quitar este médico</button></div>';
   var d = $("detalle"); d.innerHTML = h.join(''); d.style.display='';
+  var q1 = $("qUno"); if(q1) q1.addEventListener('click', function(){ quitarMedicos([k]); });
   $("lista").style.display='none'; $("busca").style.display='none'; $("kpis").style.display='none'; $("filtroBar").style.display='none';
   historial(k);
   window.scrollTo(0,0);
@@ -2037,6 +2068,42 @@ function nuevoMedico(){
       dlg.close(); kpis(); lista(); detalle(hoja);
     }catch(e){ delete F[hoja]; alert("No se pudo crear: "+(e.message||e)); }
   };
+}
+function quitarMedicos(ks){
+  if(!esAdmin() || !ks.length) return;
+  var dlg = $("dlg");
+  var nombres = ks.map(function(k){ return nomDe(k); });
+  dlg.innerHTML = '<div class="cab" style="background:#B3261E">Quitar '+(ks.length===1?'a '+esc(nombres[0]):ks.length+' médicos')+' de la ficha</div><div class="cue">'+
+    (ks.length>1? '<p class="nota" style="margin:0 0 8px">'+esc(nombres.join(' · '))+'</p>' : '')+
+    '<p class="nota" style="margin:0 0 6px">No se borra nada: queda en «Médicos quitados» con todo lo que tenía y se puede volver a poner.</p>'+
+    '<label>Por qué se quita (queda en el historial)</label><input id="q_mot" placeholder="Ej.: ya no trabaja con nosotros desde noviembre">'+
+    '</div><div class="pie2"><button class="btn" id="dNo">Cancelar</button><button class="btn rojo p" id="dSi">Quitar</button></div>';
+  dlg.showModal();
+  $("dNo").onclick = function(){ dlg.close(); };
+  $("dSi").onclick = async function(){
+    var mot = $("q_mot").value.trim();
+    if(mot.length < 4){ alert("Escriba por qué se quita."); return; }
+    $("dSi").disabled = true;
+    var ahora = new Date().toISOString(), fallos = [];
+    for(var i=0;i<ks.length;i++){ var k = ks[i], m = F[k];
+      m.retirado = true; m.retiradoPor = quien(); m.retiradoEl = ahora; m.retiradoMotivo = mot;
+      try{ await guardar(k, 'Quitó al médico de la ficha. Motivo: '+mot); }
+      catch(e){ m.retirado = false; fallos.push(nomDe(k)); } }
+    dlg.close(); SEL = null; ABIERTO = null;
+    $("detalle").style.display='none'; $("lista").style.display=''; $("busca").style.display=''; $("kpis").style.display=''; $("filtroBar").style.display='';
+    kpis(); lista();
+    if(fallos.length) alert("No se pudieron quitar: "+fallos.join(", "));
+  };
+}
+async function restaurar(k){
+  if(!esAdmin()) return;
+  var m = F[k]; if(!m) return;
+  var mot = prompt("¿Por qué vuelve a poner a "+nomDe(k)+"? (queda en el historial)");
+  if(mot===null) return;
+  var prev = {r:m.retirado, p:m.retiradoPor, e:m.retiradoEl, mo:m.retiradoMotivo};
+  m.retirado = false; m.retiradoPor = ""; m.retiradoEl = ""; m.retiradoMotivo = "";
+  try{ await guardar(k, 'Volvió a poner al médico en la ficha. Motivo: '+(mot||'(sin motivo)')); kpis(); lista(); }
+  catch(e){ m.retirado = prev.r; m.retiradoPor = prev.p; m.retiradoEl = prev.e; m.retiradoMotivo = prev.mo; alert("No se pudo: "+(e.message||e)); }
 }
 $("busca").addEventListener("input", lista);
 kpis(); lista(); estado();
