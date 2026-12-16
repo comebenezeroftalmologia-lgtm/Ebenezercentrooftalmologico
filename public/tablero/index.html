@@ -1809,18 +1809,28 @@ var ICO = {
 var SEL = null;
 function activos(){ return NOMS.filter(function(k){ return !F[k].retirado; }); }
 function retirados(){ return NOMS.filter(function(k){ return F[k].retirado; }); }
-function svDe(m){ return (m.sin_valor||[]).length + (m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}).length; }
+function lentesSP(m){ return (m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}); }
+function svDe(m){ return (m.sin_valor||[]).length + (lentesSP(m).length?1:0); }
+function pendientes(){ var P=[];
+  activos().forEach(function(k){ var m=F[k];
+    (m.sin_valor||[]).forEach(function(r,i){ var iss=/ISS/i.test((r.dice||'')+' '+(r.servicio||'')+' '+(r.obs||''));
+      P.push({k:k,i:i,med:nomDe(k),que:(r.servicio||'')+(r.tipo?' · '+r.tipo:''),emp:r.empresa||'',dice:r.dice||'(vacío)',
+        por: iss? 'El Excel dice «ISS 2001»: el valor sale de la tabla ISS, que falta cargar.' : 'El Excel tiene el servicio pero no el valor.', obs:r.obs||''}); });
+    var l=lentesSP(m); if(l.length) P.push({k:k,i:-1,med:nomDe(k),que:l.length+' lentes de su tabla',emp:'',dice:'Sin precio de compra ni precio al paciente',
+      por:'Sin esos dos datos no se puede calcular lo que se le liquida. Solo importa si se usa uno de esos lentes.',obs:l.map(function(x){return x.lente;}).join(' · ')}); });
+  return P; }
 function kpis(){
   var t={a:0,j:0,l:0,lv:0,s:0,ms:0};
   activos().forEach(function(k){ var m=F[k]; t.a+=(m.tarifas||[]).length; t.j+=(m.jornadas||[]).length; t.l+=(m.lentes||[]).length;
-    var sv=svDe(m); t.s+=sv; if(sv) t.ms++; t.lv+=(m.lentes||[]).length-(m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}).length; });
+    var sv=svDe(m); if(sv) t.ms++; t.lv+=(m.lentes||[]).length-(m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}).length; });
+  t.s = pendientes().length;
   function card(lab,val,cap,ico,extra){ return '<div class="kpi'+(extra||'')+'"><span class="lab">'+lab+'</span><span class="val">'+val.toLocaleString('es-CO')+'</span><span class="cap">'+cap+'</span><span class="ico">'+ico+'</span></div>'; }
   $("kpis").innerHTML =
     card('Médicos', activos().length, 'Con ficha técnica', ICO.med)+
     card('Tarifas', t.a, 'Con valor escrito', ICO.tar)+
     card('Jornadas y agendas', t.j, 'Turnos pactados', ICO.jor)+
     card('Lentes', t.l, t.lv+' con valor a liquidar', ICO.len)+
-    '<button type="button" id="kSv" class="kpi amb'+(FILTRO?' on':'')+'"><span class="lab">Sin valor · a decisiones</span><span class="val">'+t.s.toLocaleString('es-CO')+'</span><span class="cap">'+(FILTRO?'Ver todos los médicos':'Ver los '+t.ms+' médicos')+'</span><span class="ico">'+ICO.ale+'</span></button>';
+    '<button type="button" id="kSv" class="kpi amb'+(FILTRO?' on':'')+'"><span class="lab">Por decidir</span><span class="val">'+t.s.toLocaleString('es-CO')+'</span><span class="cap">'+(FILTRO?'Volver a los médicos':'Ver qué falta')+'</span><span class="ico">'+ICO.ale+'</span></button>';
   $("kSv").addEventListener("click", function(){ FILTRO=!FILTRO; kpis(); lista(); });
   var a = [];
   if(esAdmin()) a.push('<button class="btn rojo" id="btnQuitar">'+(SEL?'Cancelar':'Quitar médicos')+'</button><button class="btn p" id="btnNuevo">+ Nuevo médico</button>');
@@ -1832,22 +1842,21 @@ function kpis(){
 }
 function lista(){
   var q = ($("busca").value||"").trim().toUpperCase(), h = [];
-  $("filtroBar").innerHTML = FILTRO ? '<div class="filtro">Mostrando solo los médicos con renglones sin valor escrito.<button class="btn ch" id="fTodos">Ver todos</button></div>' : '';
-  var ft = $("fTodos"); if(ft) ft.addEventListener('click', function(){ FILTRO=false; kpis(); lista(); });
+  if(FILTRO){ panelDecisiones(); return; }
+  $("busca").style.display='';
+  $("filtroBar").innerHTML = '';
   var nSel = SEL? Object.keys(SEL).length : 0;
   if(SEL) $("filtroBar").innerHTML += '<div class="selbar">Toque los médicos que quiere quitar · '+nSel+' seleccionado'+(nSel===1?'':'s')+
     '<span class="sp"><button class="btn ch" id="sTodos">Seleccionar todos</button><button class="btn ch" id="sNo">Cancelar</button><button class="btn ch rojo p" id="sSi"'+(nSel?'':' disabled')+'>Quitar '+nSel+'</button></span></div>';
   activos().forEach(function(k){
     var m = F[k];
-    if(FILTRO && !svDe(m)) return;
     if(q && (nomDe(k).toUpperCase().indexOf(q)<0 && k.indexOf(q)<0)) return;
     var c = [];
     if((m.tarifas||[]).length) c.push('<span class="chip c-azul">'+m.tarifas.length+(m.tarifas.length===1?' tarifa':' tarifas')+'</span>');
     if((m.jornadas||[]).length) c.push('<span class="chip c-verde">'+m.jornadas.length+(m.jornadas.length===1?' jornada':' jornadas')+'</span>');
     if((m.lentes||[]).length) c.push('<span class="chip c-lila">'+m.lentes.length+(m.lentes.length===1?' lente':' lentes')+'</span>');
     if((m.imagenes||[]).length) c.push('<span class="chip c-gris">'+m.imagenes.length+(m.imagenes.length===1?' imagen':' imágenes')+'</span>');
-    var _ls=(m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}).length;
-    if((m.sin_valor||[]).length+_ls) c.push('<span class="chip c-amb">'+((m.sin_valor||[]).length+_ls)+' sin valor</span>');
+    if(svDe(m)) c.push('<span class="chip c-amb">'+svDe(m)+' por decidir</span>');
     h.push('<div class="med'+(SEL&&SEL[k]?' sel':'')+'" data-k="'+esc(k)+'">'+(SEL?'<span class="ck">'+(SEL[k]?'✓':'')+'</span>':'')+'<div class="nom">'+esc(nomDe(k))+
       (m.especialidad? '<div class="esp">'+esc(cap(m.especialidad))+'</div>':'')+
       '</div><div class="chips">'+c.join('')+'</div></div>');
@@ -1866,7 +1875,7 @@ function lista(){
   });
   if(SEL){
     $("sNo").onclick = function(){ SEL=null; kpis(); lista(); };
-    $("sTodos").onclick = function(){ activos().forEach(function(k){ if(!FILTRO || svDe(F[k])) SEL[k]=1; }); lista(); };
+    $("sTodos").onclick = function(){ activos().forEach(function(k){ SEL[k]=1; }); lista(); };
     $("sSi").onclick = function(){ var ks = Object.keys(SEL); if(ks.length) quitarMedicos(ks); };
   }
 }
@@ -2068,6 +2077,23 @@ function nuevoMedico(){
       dlg.close(); kpis(); lista(); detalle(hoja);
     }catch(e){ delete F[hoja]; alert("No se pudo crear: "+(e.message||e)); }
   };
+}
+function panelDecisiones(){
+  var P = pendientes();
+  $("busca").style.display='none';
+  $("filtroBar").innerHTML = '<div class="filtro">Lo que falta por decidir en la ficha: '+P.length+(P.length===1?' punto':' puntos')+'. Lo demás está completo.<button class="btn ch" id="fTodos">Volver a los médicos</button></div>';
+  $("fTodos").addEventListener('click', function(){ FILTRO=false; kpis(); lista(); });
+  if(!P.length){ $("lista").innerHTML = '<div class="bloque"><div class="vacio">No hay nada pendiente: todos los renglones de la ficha tienen su valor escrito.</div></div>'; return; }
+  var h = ['<div class="bloque amb"><div class="cab"><span class="num">!</span><h2>Por decidir</h2><span class="der"><span class="cnt">'+P.length+'</span></span></div><div class="tb"><table>',
+    '<tr><th>Médico</th><th>Qué falta</th><th>Qué dice el Excel</th><th>Por qué está aquí</th><th></th></tr>'];
+  P.forEach(function(x,n){ h.push('<tr><td><b>'+esc(x.med)+'</b></td><td>'+esc(x.que)+(x.emp?'<div class="o">'+esc(x.emp)+'</div>':'')+'</td><td class="e">'+esc(x.dice)+'</td><td class="o">'+esc(x.por)+(x.obs?'<div style="margin-top:4px;color:#64748B">'+esc(x.obs).slice(0,400)+'</div>':'')+'</td>'+
+    '<td style="white-space:nowrap;text-align:right"><button class="btn ch" data-pd="'+n+'">'+(esAdmin()&&x.i>=0?'Escribir valor':'Ver ficha')+'</button></td></tr>'); });
+  h.push('</table></div></div>');
+  $("lista").innerHTML = h.join('');
+  Array.prototype.forEach.call(document.querySelectorAll('[data-pd]'), function(b){
+    b.addEventListener('click', function(){ var x = P[Number(b.getAttribute('data-pd'))];
+      if(esAdmin() && x.i>=0){ detalle(x.k); editar(x.k,'sin_valor',x.i); } else detalle(x.k); });
+  });
 }
 function quitarMedicos(ks){
   if(!esAdmin() || !ks.length) return;
