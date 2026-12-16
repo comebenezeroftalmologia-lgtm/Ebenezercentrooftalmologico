@@ -7600,6 +7600,11 @@ function mClav(s, qg=true){
   return out;
 }
 function mInter(a,b){ let s=0; for(const w of a) if(b.has(w)) s+=(M_PESO[w]||1); return s; }
+/* v54: el parecido de nombre no puede cruzar procedimientos distintos («sutura en la
+   conjuntiva» no es «biopsia de conjuntiva»): si el servicio y el renglón nombran cada uno
+   un procedimiento y no comparten ninguno, no hay parecido → sale «sin tarifa» para decidir. */
+const M_ACC = new Set(['BIOPSIA','SUTURA','PLASTIA','SONDEO','ABLACION','CANTOPLASTIA','EVISCERACION','EVICERACION','ESTROPION','ECTROPION','ENTROPION','PTOSIS','BLEFAROPLASTIA','ORBITOTOMIA','TOXINA','INYECCION','APLICACION','RETIRO','LAVADO','DRENAJE','RECUBRIMIENTO','PARACENTESIS','CAPSULOTOMIA','FOTOCOAGULACION','VITRECTOMIA','FACO','QUERATOPLASTIA','TRABECULECTOMIA','TRABECULOPLASTIA','ECOGRAFIA','TOMOGRAFIA','TOPOGRAFIA','CONSULTA','ESTRABISMO','CHALAZION','PTERIGION','ENUCLEACION','IMPLANTE','REFRACTIVA','INTRAVITREA','TONOGRAFIA','ANGIOGRAFIA','FOTOGRAFIA','CITOLOGIA','LECTURA','TERAPIA'].map(mStem));
+function mAccionChoca(kd,kt){ let a=0,b=0,c=0; for(const w of kt) if(M_ACC.has(w)){ a++; if(kd.has(w)) c++; } for(const w of kd) if(M_ACC.has(w)) b++; return a>0 && b>0 && c===0; }
 function mGemp(e){ e=mNorm(e); if(e.includes('MUTUAL')) return 'M'; if(e.includes('EPS SURAMERICANA')) return 'S'; return 'P'; }
 function mGtar(t){ const e=mNorm((t.empresa||'')+' '+(t.seccion||'')); if(e.includes('MUTUAL')) return 'M';
   if(e.includes('SURA')&&(e.includes('COMPLEMENT')||e.includes('PAC')||e.includes('EPS'))) return 'S'; return 'P'; }
@@ -7697,6 +7702,7 @@ function mPredecir(med, det, serv, emp, cant, totalFila, esCir){
     if(g==='P' && te.includes('PARTICULAR') && !te.includes('PREPAGADA') && !mNorm(emp).includes('PARTICULAR')) continue;
     let kt = mClav(t.servicio); if(!kt.size) kt = mClav(t.servicio,false);
     let sc = mInter(kd,kt);
+    if(sc>0 && window.fhActiva && window.fhActiva() && mAccionChoca(kd,kt)) sc=0;   // v54
     if(sc>0){
       if(g==='P'){
         const ep = mNorm(emp);
@@ -8082,6 +8088,7 @@ const TABLA_LENTES = {
 };
 // ===== liquidación total =====
 function liquidarV4(recs, actos, actosAll){
+  try{ if(typeof window.fhAplicar==='function') window.fhAplicar(); }catch(e){}   // v54: la ficha del app manda desde dic-2026
   try{ if(typeof window.lectDepReset==='function') window.lectDepReset(); }catch(e){}
   /* LA FICHA MANDA (orden del administrador, 27/11/2026, caso Causil): si la ficha técnica
      viva (Excel subido) trae la fila de consultas PYP de María Carolina Causil, se liquida
@@ -8549,7 +8556,11 @@ function liquidarV4(recs, actos, actosAll){
       /* Las agendas que vienen «no cobro» NO salen (orden del administrador, 01/12/2026).
          Se probó lo contrario ese mismo día y él lo devolvió: un día de agenda cuyos
          pacientes son todos de contrato no cobro no se paga como jornada. */
-      const dd = cfg.sinPre ? [] : [...(C.dias||[])].sort();
+      let dd = cfg.sinPre ? [] : [...(C.dias||[])].sort();
+      /* v54 (desde dic-2026): regla del administrador — los días con 1 a 5 pacientes sueltos
+         no son agenda: van dentro de la jornada quirúrgica, no se pagan como jornada aparte. */
+      if(window.fhActiva && window.fhActiva()){ const _pdx=C.porDia||{}; const _sue=dd.filter(f=>(_pdx[f]||0)<=5);
+        if(_sue.length){ dd=dd.filter(f=>(_pdx[f]||0)>5); M.hallazgos.add('[CIR]Consulta preanestésica: '+_sue.length+' día(s) con 1 a 5 pacientes sueltos ('+_sue.map(f=>f+': '+(_pdx[f]||0)).join(' · ')+') no se pagan como jornada: van dentro de la jornada quirúrgica.'); } }
       const _ncDias = 0, _ncPac = 0;
       if(cfg.sinPre && (C.M+C.P)>0) M.hallazgos.add('[CIR]'+(C.M+C.P)+' consulta(s) de anestesiología en el informe: la ficha de este especialista NO tiene renglón de consulta preanestésica, así que no se liquidan como jornada.');
       /* FICHA del Dr. Néstor: la preanestésica se paga «POR AGENDAS DE 30 PACIENTES PARA SEDE 2 /
@@ -10812,7 +10823,8 @@ function obsRevisar(obs){
   const t = String(obs||'').trim(); if(!t) return null;
   const u = t.toUpperCase()
     .replace(/PAXCIENTE|PACIENTRE|PCIENTE|PACIENT\b/g,'PACIENTE');   // como viene escrito en la agenda
-  if(/EXTERN/.test(u) || /SOLO\s+COBRAR\s+SALA/.test(u))
+  // v54 (desde dic-2026): «paciente externo, cobrar honorarios» SÍ se paga (lo dice la nota)
+  if((/EXTERN/.test(u) || /SOLO\s+COBRAR\s+SALA/.test(u)) && !((window.fhActiva && window.fhActiva()) && /COBRAR\s+(LOS\s+)?HONORARIO/.test(u)))
     return {tipo:'Paciente externo', peso:1, nota:t};
   if(/NO\s*COBR|CORTESIA|CORTESÍA|GARANTIA|GARANTÍA|NO\s+SE\s+COBRA/.test(u))
     return {tipo:'No cobro / cortesía', peso:1, nota:t};
@@ -23004,7 +23016,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-10 · 53';
+  var VER = '2026-12-16 · 54';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -23480,5 +23492,246 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
   };
 })();
 </script>
+
+<script>
+/* === LA FICHA DEL APP MANDA (v54, 16/12/2026) ===
+   Orden del administrador: «Conéctalo» / «La ficha manda». Desde DICIEMBRE 2026 el
+   liquidador toma los precios de la ficha técnica del app (colección «fichahon»,
+   la que se edita en /tablero con historial), en vez de las tablas del código y de la
+   ficha subida en Excel (config/ficha_viva). Noviembre 2026 y antes NO se tocan:
+   mes cerrado es ley.
+   Qué hace, cuando el período es dic-2026 o después:
+   1. Tabla de precios del motor: cada renglón toma el valor de la ficha; los renglones
+      de la ficha que el código no tenía se agregan; los que solo estaban en el código
+      se quitan (lo que no está en la ficha sale «sin tarifa» para decidir, no se paga a
+      ciegas). Médicos con «refContrato» (Iván, Ricardo) toman los renglones Mutual de
+      los médicos que su ficha nombra.
+   2. Valores de cirugía: la ficha de referencia pasa a ser la del app (la ficha subida
+      en Excel tiene 4 valores dañados por la coma decimal).
+   3. Reglas del código que no estaban en la ficha (ver FH_PARCHES).
+   4. Médicos quitados de la ficha: no se les paga rubro fijo.
+   Además, siempre: se descartan de la ficha subida los valores absurdos (> $50.000.000). */
+(function(){
+  if(window.__FH) return;
+  var FH = window.__FH = {docs:null, cargadaEl:null, snapV2:{}, asignado:{}, rdOrig:null, mesOrig:null, vivaNube:undefined, log:[]};
+  function N(s){ return String(s||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim(); }
+  function periodo(){
+    try{ var a=document.getElementById('periodoAno'), m=document.getElementById('periodoMes');
+      if(a&&m&&a.value&&m.value) return a.value+'-'+('0'+m.value).slice(-2); }catch(e){}
+    return '';
+  }
+  window.fhActiva = function(){
+    if(!FH.docs) return false;
+    if(window.__FH_FORZAR) return true;
+    var p=periodo(); return !!p && p>='2026-12';
+  };
+  // ---------- carga desde la nube ----------
+  function cargar(){
+    if(window.__FH_TEST){ FH.docs=window.__FH_TEST; FH.cargadaEl=new Date().toISOString(); return; }
+    var t=setInterval(function(){
+      try{
+        if(!(window.NUBE && NUBE.db && window.FB && FB.getDocs && FB.collection)) return;
+        if(NUBE.puede && !NUBE.puede()) return;
+        clearInterval(t);
+        FB.getDocs(FB.collection(NUBE.db,'fichahon')).then(function(s){
+          var a=[]; s.forEach(function(d){ var x=d.data()||{}; x.id=d.id; a.push(x); });
+          if(a.length>=20){ FH.docs=a; FH.cargadaEl=new Date().toISOString(); }
+        }).catch(function(e){ FH.log.push('no se pudo leer la ficha: '+(e&&e.message||e)); });
+      }catch(e){}
+    }, 1500);
+    setTimeout(function(){ try{ clearInterval(t); }catch(e){} }, 600000);
+  }
+  // ---------- renglones de la ficha, normalizados ----------
+  function grupos(emp){
+    var e=N(emp), g=[];
+    if(e.indexOf('MUTUAL')>=0) g.push('M');
+    if(e.indexOf('SURA')>=0 && (e.indexOf('EPS')>=0||e.indexOf('PAC')>=0||e.indexOf('COMPLEMENT')>=0)) g.push('S');
+    if(e.indexOf('CAMPA')>=0) g.push('CAMP');
+    if(!g.length){
+      if(e.indexOf('PARTICULAR')>=0 && (e.indexOf('PREPAGAD')>=0||e.indexOf('ENTIDADES')>=0)) g.push('PYP');
+      else if(e.indexOf('PARTICULAR')>=0) g.push('PART');
+      else if(e.indexOf('PREPAGAD')>=0||e.indexOf('ENTIDADES')>=0) g.push('P');
+      else g.push('');
+    }
+    return g;
+  }
+  var EMP_G = {M:'MUTUAL SER', S:'EPS SURA PLAN COMPLEMENTARIO'};
+  function filasDe(doc){
+    var out=[];
+    (doc.tarifas||[]).forEach(function(t){
+      var v=Number(t.valor); if(!isFinite(v) || t.valor===null || t.valor==='') return;
+      var gs=grupos(t.empresa);
+      gs.forEach(function(g){
+        out.push({servicio:String(t.servicio||''), tipo:String(t.tipo||''), valor:v, g:g,
+          empresa: gs.length>1 ? (EMP_G[g]||String(t.empresa||'')) : String(t.empresa||''),
+          obs:String(t.obs||'').slice(0,200), _fh:true});
+      });
+    });
+    return out;
+  }
+  function docDe(nombre){
+    var n=N(nombre); if(!FH.docs) return null;
+    for(var i=0;i<FH.docs.length;i++){ var d=FH.docs[i], h=N(d.hoja||d.id);
+      if(h===n || h.indexOf(n)===0 || n.indexOf(h)===0) return d; }
+    return null;
+  }
+  function activoDe(nombre){ var d=docDe(nombre); return (d && !d.retirado) ? d : null; }
+  function filasConRef(doc){
+    var f=filasDe(doc);
+    var ref=doc.refContrato||{};
+    (ref.MUTUAL||[]).forEach(function(otro){
+      var d2=activoDe(otro); if(!d2) return;
+      filasDe(d2).forEach(function(r){
+        if(r.g!=='M') return;
+        if(/RUBRO|CONSULTA/.test(N(r.servicio))) return;     // solo procedimientos, no rubros ni consultas
+        if(f.some(function(x){ return x.g==='M' && N(x.servicio)===N(r.servicio); })) return;
+        var c=Object.assign({}, r); c.obs='Valor del contrato Mutual (ficha de '+(d2.hoja||otro)+'). '+(c.obs||''); f.push(c);
+      });
+    });
+    return f;
+  }
+  // ---------- 1. tabla de precios del motor ----------
+  function llave(t){ return [N(t.servicio).slice(0,40), N(t.tipo).slice(0,25), N(t.empresa).slice(0,30)]; }
+  function fundir(base, frows){
+    var usados={}, out=[];
+    base.forEach(function(t){
+      var k=llave(t), cand=-1;
+      for(var i=0;i<frows.length && cand<0;i++){ if(usados[i]) continue; var kf=llave(frows[i]); if(kf[0]===k[0]&&kf[1]===k[1]&&kf[2]===k[2]) cand=i; }
+      for(var i2=0;i2<frows.length && cand<0;i2++){ if(usados[i2]) continue; var kf2=llave(frows[i2]); if(kf2[0]===k[0]&&kf2[1]===k[1]) cand=i2; }
+      for(var i3=0;i3<frows.length && cand<0;i3++){ if(usados[i3]) continue; var kf3=llave(frows[i3]); if(kf3[0]===k[0] && Math.abs(Number(frows[i3].valor)-Number(t.valor))<0.0001) cand=i3; }
+      if(cand<0) return;                                  // solo en el código: no se paga a ciegas
+      usados[cand]=true;
+      var r=JSON.parse(JSON.stringify(t)), f=frows[cand];
+      if(Math.abs(Number(r.valor)-f.valor)>0.0001){ r._antes=r.valor; r.valor=f.valor; }
+      r._fh=true; out.push(r);
+    });
+    frows.forEach(function(f,i){
+      if(usados[i]) return;
+      out.push({servicio:f.servicio, tipo:f.tipo, empresa:f.empresa, seccion:f.empresa, valor:f.valor, obs:f.obs, _fh:true, _nuevo:true});
+    });
+    return out;
+  }
+  function aplicarV2(activa){
+    if(typeof TARIFAS_V2==='undefined') return;
+    Object.keys(TARIFAS_V2).forEach(function(h){
+      if(TARIFAS_V2[h]!==FH.asignado[h]) FH.snapV2[h]=JSON.parse(JSON.stringify(TARIFAS_V2[h]||[]));   // cambió por otro lado: nueva base
+      var base=FH.snapV2[h], arr;
+      var d = activa ? activoDe(h) : null;
+      if(d) arr=fundir(base, filasConRef(d));
+      else arr=JSON.parse(JSON.stringify(base));
+      TARIFAS_V2[h]=arr; FH.asignado[h]=arr;
+    });
+  }
+  // ---------- 2. ficha de referencia para los valores de cirugía ----------
+  function limpiarViva(o){
+    if(!o || typeof o!=='object') return o;
+    var c={};
+    Object.keys(o).forEach(function(k){ c[k]=(o[k]||[]).filter(function(r){ var v=Number(r&&r[2]); return isFinite(v) && v<=50000000; }); });
+    c.__limpia=true; return c;
+  }
+  function vivaDeFicha(){
+    var m={__fh:true};
+    var claves = (typeof FICHA_FIEL!=='undefined') ? Object.keys(FICHA_FIEL) : [];
+    FH.docs.forEach(function(d){
+      if(d.retirado) return;
+      var rows=filasConRef(d).map(function(r){
+        var nom=r.servicio;
+        // «CIRUGIAS DE SEGMENTO ANTERIOR · FACO + LIO»: el procedimiento va en el tipo
+        if(r.tipo && !/LATERAL|PACIENTE|PAQUETE|JORNADA|PRIMERA VEZ|USUARIO|HORA|OJO/.test(N(r.tipo))) nom=r.servicio+' '+r.tipo;
+        return [nom, r.tipo, r.valor, r.g];
+      });
+      var ks=[d.hoja||d.id];
+      claves.forEach(function(k){ var a=N(k), b=N(d.hoja||d.id); if(a===b||a.indexOf(b)===0||b.indexOf(a)===0) ks.push(k); });
+      ks.forEach(function(k){ m[k]=rows; });
+    });
+    return m;
+  }
+  function aplicarViva(activa){
+    var cur=window.__fichaLive;
+    if(cur && !cur.__fh && !cur.__limpia) FH.vivaNube=cur;
+    if(activa){ window.__fichaLive=vivaDeFicha(); return; }
+    if(FH.vivaNube!==undefined && FH.vivaNube!==null) window.__fichaLive=limpiarViva(FH.vivaNube);
+    else if(cur && cur.__fh) window.__fichaLive=undefined;
+  }
+  // ---------- 3. reglas del código que no estaban en la ficha ----------
+  var FH_PARCHES = [
+    // Sergina, Mutual, tarifa ISS 2001 (ficha): plastia de punto $63.500 + sondeo $38.100
+    {med:'MARIA SERGINA', re:'PLASTIA DE PUNTO.*SONDEO|SONDEO.*PLASTIA DE PUNTO', campo:'M', v:101600},
+    {med:'MARIA SERGINA', re:'PLASTIA DE PUNTO', campo:'M', v:63500},
+    {med:'MARIA SERGINA', re:'SONDEO Y LAVADO', campo:'M', v:38100},
+    // Milena, Mutual: su ficha no trae intravítrea, implante, indentación ni capsulotomía en Mutual
+    // (la intravítrea de $100.000 se tragaba la cirugía de retina completa del mismo acto)
+    {med:'MILENA ROMERO', re:'INTRAVITREA', campo:'M', v:null},
+    {med:'MILENA ROMERO', re:'IMPLANTE INTRAVITREO', campo:'M', v:null},
+    {med:'MILENA ROMERO', re:'IDENTACION', campo:'M', v:null},
+    {med:'MILENA ROMERO', re:'CAPSULOTOMIA|IRIDOTOMIA', campo:'M', v:null},
+    // Ricardo: su ficha no trae vitrectomía para EPS Sura
+    {med:'RICARDO INFANTE', re:'VITRECTOMIA', campo:'S', v:null},
+    // Óscar: su ficha no trae tonografía para Mutual (se pagaba $162.990 «como se venía haciendo»)
+    {med:'OSCAR TEHERAN', re:'TONOGRAF', campo:'M', v:null, todos:true},
+    // Nalieth: la coordinación no se paga mientras no la haga (orden del administrador)
+    {med:'NALIETH ARANA', anest:'coordinacion', v:0}
+  ];
+  function aplicarParches(activa){
+    if(typeof REGLAS_DOC==='undefined') return;
+    if(!FH.rdOrig){ FH.rdOrig=[];
+      FH_PARCHES.forEach(function(p,i){
+        var cfg=REGLAS_DOC[p.med]; if(!cfg) return;
+        if(p.anest){ if(cfg.anest) FH.rdOrig.push({i:i, obj:cfg.anest, campo:p.anest, val:cfg.anest[p.anest], tenia:(p.anest in cfg.anest)}); return; }
+        (cfg.cirFijas||[]).forEach(function(cf){
+          if(!(cf.re instanceof RegExp) || cf.re.source!==p.re && !(p.todos && new RegExp(p.re).test(cf.re.source))) return;
+          FH.rdOrig.push({i:i, obj:cf, campo:p.campo, val:cf[p.campo], tenia:(p.campo in cf)});
+          if(p.campo==='M' && ('M1' in cf)) FH.rdOrig.push({i:i, obj:cf, campo:'M1', val:cf.M1, tenia:true, sigue:'M'});
+          if(p.campo==='S' && ('S1' in cf)) FH.rdOrig.push({i:i, obj:cf, campo:'S1', val:cf.S1, tenia:true, sigue:'S'});
+        });
+      });
+    }
+    FH.rdOrig.forEach(function(o){
+      if(o.tenia) o.obj[o.campo]=o.val; else delete o.obj[o.campo];
+      if(!activa) return;
+      var p=FH_PARCHES[o.i];
+      if(p.v===null) delete o.obj[o.campo];
+      else if(!o.sigue) o.obj[o.campo]=p.v;
+      else delete o.obj[o.campo];
+    });
+  }
+  // ---------- 4. médicos quitados de la ficha: sin rubro fijo ----------
+  function aplicarQuitados(activa){
+    if(typeof REGLAS_MES==='undefined') return;
+    if(!FH.mesOrig) FH.mesOrig=Object.assign({}, REGLAS_MES);   // mismas reglas (referencias), solo se quitan/devuelven llaves
+    Object.keys(FH.mesOrig).forEach(function(k){ REGLAS_MES[k]=FH.mesOrig[k]; });
+    if(!activa || !FH.docs) return;
+    Object.keys(REGLAS_MES).forEach(function(k){ var d=docDe(k); if(d && d.retirado) delete REGLAS_MES[k]; });
+  }
+  window.fhAplicar = function(){
+    var a=false;
+    try{ a=window.fhActiva(); }catch(e){}
+    try{ aplicarV2(a); }catch(e){ FH.log.push('tabla: '+e.message); }
+    try{ aplicarViva(a); }catch(e){ FH.log.push('ficha cirugía: '+e.message); }
+    try{ aplicarParches(a); }catch(e){ FH.log.push('reglas: '+e.message); }
+    try{ aplicarQuitados(a); }catch(e){ FH.log.push('quitados: '+e.message); }
+    FH.ultima={activa:a, periodo:periodo(), el:new Date().toISOString()};
+    return FH.ultima;
+  };
+  // ---------- 5. un ojo es un ojo ----------
+  /* Cuando la regla del código no distingue un ojo / ambos ojos, la ficha se leía buscando
+     primero el renglón BILATERAL: un «IMPLANTE INTRAVITREO (OJO IZQUIERDO)» salía a $875.000
+     (ambos ojos) en vez de $500.000. Desde dic-2026, si el procedimiento dice un solo ojo, se
+     busca el renglón de un ojo. */
+  if(typeof window.__fichaValor==='function' && !window.__fichaValor.__fh){
+    var _fv=window.__fichaValor;
+    window.__fichaValor=function(med, src, g, lado, proc){
+      try{
+        var P=N(proc);
+        if(window.fhActiva() && !lado && /\(OJO (DERECHO|IZQUIERDO)\)|UNILATERAL|UN SOLO OJO/.test(P) && !/AMBOS OJOS|BILATERAL/.test(P)) lado='un ojo';
+      }catch(e){}
+      return _fv.call(this, med, src, g, lado, proc);
+    };
+    window.__fichaValor.__fh=true;
+  }
+  cargar();
+})();
+</script>
+
 </body>
 </html>
