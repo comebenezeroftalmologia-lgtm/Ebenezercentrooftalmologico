@@ -5008,5 +5008,11 @@
         }
       ]
     }
-  ]
+  ],
+  "_parcial": {
+    "intento": "2026-12-16 01:56:06",
+    "digiturno": "FALLO",
+    "contactCenter": "FALLO",
+    "nota": "La fecha de arriba NO se movio: hay datos sin actualizar."
+  }
 }
