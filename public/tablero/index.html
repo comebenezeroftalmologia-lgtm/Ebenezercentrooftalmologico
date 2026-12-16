@@ -1782,6 +1782,7 @@ async function guardar(k, motivo){
   estado();
 }
 async function sembrar(){
+  if(NUBE){ alert("La ficha ya está en la nube y tiene correcciones: no se vuelve a cargar desde el Excel."); return; }
   if(!esAdmin()){ alert("Solo el administrador puede cargar la ficha a la nube."); return; }
   var ks = Object.keys(BASE);
   if(!confirm("Se va a guardar en la nube la ficha de los "+ks.length+" médicos, leída del Excel oficial.\n\nDesde ese momento la ficha vive aquí y se edita aquí. ¿Seguir?")) return;
@@ -1882,7 +1883,8 @@ function lista(){
 function valTxt(r){
   if(r.valor==null || r.valor===''){ return r.dice ? esc(r.dice) : '—'; }
   var v = Number(r.valor);
-  if(v>0 && v<=1) return (Math.round(v*1000)/10).toLocaleString('es-CO')+' % de lo facturado';
+  if(v>0 && v<=1){ var BT={honorarios:'de los honorarios',facturado:'de lo facturado',tarifa_particular:'de la tarifa particular',entidad:'de lo que paga la entidad'};
+    return (Math.round(v*1000)/10).toLocaleString('es-CO')+' % '+(BT[r.base]||'<span class="chip c-amb">falta decir sobre qué</span>'); }
   return mny(v);
 }
 function acc(){ return esAdmin()? '<td class="acc"><span class="lapiz">✎</span></td>' : '<td class="acc"></td>'; }
@@ -1967,7 +1969,7 @@ function detalle(k){
   }
 }
 var CAMPOS = {
-  tarifas:   [['servicio','Servicio','t'],['tipo','Tipo','t'],['empresa','Empresa','t'],['valor','Valor (en pesos, o 0.70 para 70%)','n'],['cantidad','Cantidad / frecuencia','t'],['obs','Observación','a']],
+  tarifas:   [['servicio','Servicio','t'],['tipo','Tipo','t'],['empresa','Empresa','t'],['valor','Valor (en pesos, o 0.70 para 70%)','n'],['base','Si es porcentaje, ¿sobre qué se calcula?','s'],['cantidad','Cantidad / frecuencia','t'],['obs','Observación','a']],
   sin_valor: [['servicio','Servicio','t'],['tipo','Tipo','t'],['empresa','Empresa','t'],['dice','Lo que dice la ficha','t'],['cantidad','Cantidad / frecuencia','t'],['obs','Observación','a']],
   jornadas:  [['servicio','Servicio','t'],['dia','Día','t'],['jornada','Jornada','t'],['cant','Pacientes','t']],
   lentes:    [['lente','Lente','t'],['marca','Marca','t'],['compra','Precio de compra','n'],['pagado_pcte','Pagó el paciente','n'],['diferencia','Diferencia','n'],['valor','Se le liquida','n']],
@@ -1993,10 +1995,12 @@ function editar(k, bl, i){
   CAMPOS[bl].forEach(function(c){
     var v = r[c[0]]==null? '' : r[c[0]];
     h.push('<label>'+esc(c[1])+'</label>');
+    if(c[2]==='s'){ var OP=[['','(no es porcentaje)'],['honorarios','De los honorarios (rubro de honorarios del cirujano)'],['facturado','De lo facturado (la consulta o el estudio)'],['tarifa_particular','De la tarifa particular que paga el paciente'],['entidad','De lo que paga la entidad']];
+      h.push('<select id="f_'+c[0]+'">'+OP.map(function(o){return '<option value="'+o[0]+'"'+(String(v)===o[0]?' selected':'')+'>'+esc(o[1])+'</option>';}).join('')+'</select>'); return; }
     h.push(c[2]==='a' ? '<textarea id="f_'+c[0]+'" rows="3">'+esc(v)+'</textarea>'
                       : '<input id="f_'+c[0]+'" value="'+esc(v)+'">');
   });
-  if(bl==='tarifas') h.push('<p class="nota">Si deja el valor vacío, el renglón pasa a «Sin valor escrito» y no se paga a ciegas.</p>');
+  if(bl==='tarifas') h.push('<p class="nota">Si deja el valor vacío, el renglón pasa a «Sin precio en el Excel» y no se paga a ciegas. Si el valor es un porcentaje (0.70), diga sobre qué se calcula.</p>');
   if(bl==='sin_valor') h.push('<p class="nota">Si le escribe un valor en pesos en «Lo que dice la ficha», el renglón pasa a Tarifas.</p>');
   h.push('<label>Por qué se cambia (queda en el historial)</label><input id="f__mot" placeholder="Ej.: ficha nueva firmada el 10/12">');
   h.push('</div><div class="pie2">'+(nuevo?'':'<button class="btn" id="dDel" style="margin-right:auto;color:#B3261E;border-color:#F3C9C6">Quitar</button>')+
@@ -2017,6 +2021,8 @@ function editar(k, bl, i){
       var v = el.value.trim();
       o[c[0]] = (c[2]==='n') ? num(v) : v;
     });
+    if(bl==='tarifas' && o.valor!=null && o.valor>0 && o.valor<=1 && !o.base){ alert('Ese valor es un porcentaje: diga sobre qué se calcula.'); return; }
+    if(bl==='tarifas' && !(o.valor>0 && o.valor<=1)) delete o.base;
     if(txtBl){
       var t = String(o.__txt||'').trim();
       if(!t){ alert("Escriba la observación."); return; }
@@ -2134,7 +2140,7 @@ async function restaurar(k){
 $("busca").addEventListener("input", lista);
 kpis(); lista(); estado();
 try{ window.__ficha = { db:db, FB:FB, base:BASE, bloques:BL,
-  nube:function(){ return F; }, cargar:sembrar, refrescar:traer,
+  nube:function(){ return F; }, refrescar:traer,
   cambios:async function(){ var s = await FB.getDocs(FB.collection(db,"fichahon_hist")); var r=[]; s.forEach(function(d){ r.push(d.data()); }); return r; } }; }catch(e){}
 })();
 </script>
