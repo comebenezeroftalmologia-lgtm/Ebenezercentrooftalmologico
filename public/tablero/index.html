@@ -1717,7 +1717,7 @@ var CFG = {apiKey:"AIzaSyBaxuQW7UlUh67mJEKLtqSmMVgWh2ac1Dk",authDomain:"liquidad
   messagingSenderId:"373666998772",appId:"1:373666998772:web:efe1e5e80f0ff00cbd31a1"};
 var BASE = JSON.parse(document.getElementById('fichabase').textContent);
 var F = JSON.parse(JSON.stringify(BASE));
-var NOMS = Object.keys(F).sort(function(a,b){ return (F[a].nombre||a).localeCompare(F[b].nombre||b); });
+var NOMS = ordenar(Object.keys(F));
 var BL = ['tarifas','jornadas','lentes','observaciones','notas','sin_valor','imagenes'];
 var app, db, auth, USER=null, PERFIL=null, NUBE=false, ABIERTO=null;
 
@@ -1728,6 +1728,7 @@ function mny(n){ return "$ " + Math.round(Number(n)||0).toLocaleString("es-CO");
 function esAdmin(){ return !!(PERFIL && PERFIL.estado==="activo" && PERFIL.rol==="gerencia"); }
 function quien(){ return (PERFIL && PERFIL.nombre) || (USER && USER.email) || ""; }
 function idDe(n){ return String(n).normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Za-z0-9]+/g,"_").toUpperCase().slice(0,100); }
+function ordenar(ks){ return ks.sort(function(a,b){ return nomDe(a).localeCompare(nomDe(b),'es'); }); }
 function nomDe(k){ return cap(String((F[k] && F[k].nombre) || k).replace(/^\s*(DRA?\.?)\s+/i,'')); }
 
 app = FB.initializeApp(CFG); auth = FB.getAuth(app); db = FB.getFirestore(app);
@@ -1757,7 +1758,7 @@ async function traer(){
       BL.forEach(function(b){ o[b] = x[b] || []; });
       nv[x.hoja] = o; n++; });
     if(n){ F = nv; NUBE = true; } else { F = JSON.parse(JSON.stringify(BASE)); NUBE = false; }
-    NOMS = Object.keys(F).sort(function(a,b){ return (F[a].nombre||a).localeCompare(F[b].nombre||b); });
+    NOMS = ordenar(Object.keys(F));
   }catch(e){ NUBE = false; }
 }
 function estado(){
@@ -2073,7 +2074,7 @@ function nuevoMedico(){
     BL.forEach(function(b){ F[hoja][b] = []; });
     try{
       await guardar(hoja, 'Creó la ficha de '+nom+(esp?' ('+esp+')':'')+'. Motivo: '+($("nm_mot").value.trim()||'(sin motivo)'));
-      NOMS = Object.keys(F).sort(function(a,b){ return (F[a].nombre||a).localeCompare(F[b].nombre||b); });
+      NOMS = ordenar(Object.keys(F));
       dlg.close(); kpis(); lista(); detalle(hoja);
     }catch(e){ delete F[hoja]; alert("No se pudo crear: "+(e.message||e)); }
   };
