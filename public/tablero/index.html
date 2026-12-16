@@ -1811,14 +1811,13 @@ var SEL = null;
 function activos(){ return NOMS.filter(function(k){ return !F[k].retirado; }); }
 function retirados(){ return NOMS.filter(function(k){ return F[k].retirado; }); }
 function lentesSP(m){ return (m.lentes||[]).filter(function(l){return l.valor==null||l.valor===''||Number(l.valor)<=0;}); }
-function svDe(m){ return (m.sin_valor||[]).length + (lentesSP(m).length?1:0); }
+function svDe(m){ return (m.sin_valor||[]).length; }
 function pendientes(){ var P=[];
   activos().forEach(function(k){ var m=F[k];
     (m.sin_valor||[]).forEach(function(r,i){ var iss=/ISS/i.test((r.dice||'')+' '+(r.servicio||'')+' '+(r.obs||''));
       P.push({k:k,i:i,med:nomDe(k),que:(r.servicio||'')+(r.tipo?' · '+r.tipo:''),emp:r.empresa||'',dice:r.dice||'(vacío)',
-        por: iss? 'El Excel dice «ISS 2001»: el valor sale de la tabla ISS, que falta cargar.' : 'El Excel tiene el servicio pero no el valor.', obs:r.obs||''}); });
-    var l=lentesSP(m); if(l.length) P.push({k:k,i:-1,med:nomDe(k),que:l.length+' lentes de su tabla',emp:'',dice:'Sin precio de compra ni precio al paciente',
-      por:'Sin esos dos datos no se puede calcular lo que se le liquida. Solo importa si se usa uno de esos lentes.',obs:l.map(function(x){return x.lente;}).join(' · ')}); });
+        por: iss? 'El Excel dice «ISS 2001» y no trae el valor en pesos.' : 'El Excel tiene el servicio pero no el valor en pesos.', obs:r.obs||''}); });
+  });
   return P; }
 function kpis(){
   var t={a:0,j:0,l:0,lv:0,s:0,ms:0};
@@ -1830,8 +1829,8 @@ function kpis(){
     card('Médicos', activos().length, 'Con ficha técnica', ICO.med)+
     card('Tarifas', t.a, 'Con valor escrito', ICO.tar)+
     card('Jornadas y agendas', t.j, 'Turnos pactados', ICO.jor)+
-    card('Lentes', t.l, t.lv+' con valor a liquidar', ICO.len)+
-    '<button type="button" id="kSv" class="kpi amb'+(FILTRO?' on':'')+'"><span class="lab">Por decidir</span><span class="val">'+t.s.toLocaleString('es-CO')+'</span><span class="cap">'+(FILTRO?'Volver a los médicos':'Ver qué falta')+'</span><span class="ico">'+ICO.ale+'</span></button>';
+    card('Lentes', t.l, t.lv+' con valor fijo · '+(t.l-t.lv)+' se calculan al usarse', ICO.len)+
+    '<button type="button" id="kSv" class="kpi amb'+(FILTRO?' on':'')+'"><span class="lab">Sin precio en el Excel</span><span class="val">'+t.s.toLocaleString('es-CO')+'</span><span class="cap">'+(FILTRO?'Volver a los médicos':(t.s?'Ver cuáles son':'Todo tiene precio'))+'</span><span class="ico">'+ICO.ale+'</span></button>';
   $("kSv").addEventListener("click", function(){ FILTRO=!FILTRO; kpis(); lista(); });
   var a = [];
   if(esAdmin()) a.push('<button class="btn rojo" id="btnQuitar">'+(SEL?'Cancelar':'Quitar médicos')+'</button><button class="btn p" id="btnNuevo">+ Nuevo médico</button>');
@@ -1857,7 +1856,7 @@ function lista(){
     if((m.jornadas||[]).length) c.push('<span class="chip c-verde">'+m.jornadas.length+(m.jornadas.length===1?' jornada':' jornadas')+'</span>');
     if((m.lentes||[]).length) c.push('<span class="chip c-lila">'+m.lentes.length+(m.lentes.length===1?' lente':' lentes')+'</span>');
     if((m.imagenes||[]).length) c.push('<span class="chip c-gris">'+m.imagenes.length+(m.imagenes.length===1?' imagen':' imágenes')+'</span>');
-    if(svDe(m)) c.push('<span class="chip c-amb">'+svDe(m)+' por decidir</span>');
+    if(svDe(m)) c.push('<span class="chip c-amb">'+svDe(m)+' sin precio</span>');
     h.push('<div class="med'+(SEL&&SEL[k]?' sel':'')+'" data-k="'+esc(k)+'">'+(SEL?'<span class="ck">'+(SEL[k]?'✓':'')+'</span>':'')+'<div class="nom">'+esc(nomDe(k))+
       (m.especialidad? '<div class="esp">'+esc(cap(m.especialidad))+'</div>':'')+
       '</div><div class="chips">'+c.join('')+'</div></div>');
@@ -1907,7 +1906,7 @@ function tabLentes(f){
     '</td><td class="v" style="font-weight:400">'+(r.compra!=null?mny(r.compra):'—')+
     '</td><td class="v" style="font-weight:400">'+(r.pagado_pcte!=null?mny(r.pagado_pcte):'—')+
     '</td><td class="v" style="font-weight:400">'+(r.diferencia!=null?mny(r.diferencia):'—')+
-    '</td><td class="v">'+((r.valor!=null&&r.valor!==''&&Number(r.valor)>0)?mny(r.valor):'<span class="chip c-amb">sin valor escrito</span>')+'</td>'+acc()+'</tr>'); });
+    '</td><td class="v">'+((r.valor!=null&&r.valor!==''&&Number(r.valor)>0)?mny(r.valor):'<span class="chip c-gris" title="La mitad de lo que pagó el paciente, menos el precio de compra y $120.000 de gastos">Se calcula al usarse</span>')+'</td>'+acc()+'</tr>'); });
   return h.join('')+'</table></div>';
 }
 function tabSinValor(f){
@@ -2082,10 +2081,10 @@ function nuevoMedico(){
 function panelDecisiones(){
   var P = pendientes();
   $("busca").style.display='none';
-  $("filtroBar").innerHTML = '<div class="filtro">Lo que falta por decidir en la ficha: '+P.length+(P.length===1?' punto':' puntos')+'. Lo demás está completo.<button class="btn ch" id="fTodos">Volver a los médicos</button></div>';
+  $("filtroBar").innerHTML = '<div class="filtro">Renglones del Excel que no traen el precio en pesos: '+P.length+'. Todo lo demás tiene su valor.<button class="btn ch" id="fTodos">Volver a los médicos</button></div>';
   $("fTodos").addEventListener('click', function(){ FILTRO=false; kpis(); lista(); });
   if(!P.length){ $("lista").innerHTML = '<div class="bloque"><div class="vacio">No hay nada pendiente: todos los renglones de la ficha tienen su valor escrito.</div></div>'; return; }
-  var h = ['<div class="bloque amb"><div class="cab"><span class="num">!</span><h2>Por decidir</h2><span class="der"><span class="cnt">'+P.length+'</span></span></div><div class="tb"><table>',
+  var h = ['<div class="bloque amb"><div class="cab"><span class="num">!</span><h2>Sin precio en el Excel</h2><span class="der"><span class="cnt">'+P.length+'</span></span></div><div class="tb"><table>',
     '<tr><th>Médico</th><th>Qué falta</th><th>Qué dice el Excel</th><th>Por qué está aquí</th><th></th></tr>'];
   P.forEach(function(x,n){ h.push('<tr><td><b>'+esc(x.med)+'</b></td><td>'+esc(x.que)+(x.emp?'<div class="o">'+esc(x.emp)+'</div>':'')+'</td><td class="e">'+esc(x.dice)+'</td><td class="o">'+esc(x.por)+(x.obs?'<div style="margin-top:4px;color:#64748B">'+esc(x.obs).slice(0,400)+'</div>':'')+'</td>'+
     '<td style="white-space:nowrap;text-align:right"><button class="btn ch" data-pd="'+n+'">'+(esAdmin()&&x.i>=0?'Escribir valor':'Ver ficha')+'</button></td></tr>'); });
