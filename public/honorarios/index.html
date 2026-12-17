@@ -552,6 +552,7 @@ window.ufFicha=function(r){
      jornada de anestesia / paciente extra / festivo → CIRUGIA · preanestésicas → CONSULTA EXTERNA. */
   var uf=String(r[3]||'').trim(), sv=String(r[5]||'').toUpperCase();
   if(/PREANEST/.test(sv)) return 'CONSULTA EXTERNA';
+  if(/JORNADAS? DE CONSULTA/.test(sv) && !/ANESTESI/.test(sv)) return 'CONSULTA EXTERNA';   // 17/12/2026: jornada de consulta = consulta, aunque el cierre la rotule CIRUGIA
   if(/INTRAVITRE/.test(sv)) return 'CIRUGIA';
   if(/QUERATECTOMIA|QUERATOMILEUSIS|REFRACTIV|PRK|LASIK|LASEK|LENTE |LENTE$|CRISTALINO|CLAREON|EYECRYL|PANOPTIX|VIVITY/.test(sv)) return 'CIRUGIA';
   if(!/CONSULTA/.test(sv) && ((/ANESTESIA/.test(sv) && /JORNADA|TURNO/.test(sv)) || /PACIENTE\(?S?\)? ?EXTRA/.test(sv) || uf==='PACIENTE EXTRA')) return 'CIRUGIA';
@@ -800,8 +801,12 @@ document.addEventListener('click', function(){ setTimeout(ponerBotonesGenerales,
   var RE_CIR=/CIRUG|FACO|LIO|VITRECT|PTERIG|BLEFARO|CAPSULOTOM|IRIDOTOM|EXTRACCION|RESECCION|SONDEO|PARACENTESIS|ESTRABISMO|TRABECUL|FOTOCOAGULA|LASER|INTRAVITRE|CHALAZION|ENUCLEA|PLASTIA|TERAPIA|INYECCION|BIOPSIA|SUTURA|RETIRO|APLICACION|PROCEDIMIENTO|LENTE|CRISTALINO|CLAREON|EYECRYL|QUERATECTOMIA|QUERATOMILEUSIS|REFRACTIV|PRK|LASIK|LASEK/;
   var CATS=["Consultas","Ayudas diagnósticas","Cirugías y procedimientos","Jornadas, rubros y acuerdos"];
   var SEDES=["Sede 2","Sede Principal","Cirugía"];
+  /* 17/12/2026 (administrador): el paquete de cirugías, las cirugías cargadas a mano («Ficha técnica — paciente…»), el lavado
+     de cámara, el recubrimiento y demás cirugías NO son «Jornadas, rubros y acuerdos»: van en «Cirugías y procedimientos». */
+  var RE_PAQCIR=/PAQUETE[^|]*(CIRUG|ESTRABISMO)|^FICHA T[EÉ]CNICA\s*[—-]\s*PACIENTE/;
+  var RE_CIR2=/LAVADO DE C[AÁ]MARA|RECUBRIMIENTO|INJERTO|QUERATOPLAST|TRASPLANTE|ANILLO|IMPLANTE|EVISCERA|EVICERA|CANTOPLAST|PTOSIS|ECTROPION|ENTROPION|ESTROPION|DACRIO|ORBITOTOM/;
   function clasif(sv){var s=(sv||'').toUpperCase();
-    if(RE_RUBRO.test(s))return 3; if(RE_CONS.test(s))return 0; if(RE_AYU.test(s))return 1; if(RE_CIR.test(s))return 2; return 3;}
+    if(RE_PAQCIR.test(s))return 2; if(RE_RUBRO.test(s))return 3; if(RE_CONS.test(s))return 0; if(RE_AYU.test(s))return 1; if(RE_CIR.test(s)||RE_CIR2.test(s))return 2; return 3;}
   function ced(p){ if(!p) return null; var m=String(p).match(/^\s*[A-Z]{1,3}\s*-\s*([0-9]+)/); return m?m[1]:String(p).split(':')[0].trim(); }
   function fmt(n){ var neg=n<0; n=Math.abs(Math.round(n)); return (neg?'−$ ':'$ ')+n.toLocaleString('es-CO'); }
   function cap(s){ return s? s.charAt(0)+s.slice(1).toLowerCase() : s; }
