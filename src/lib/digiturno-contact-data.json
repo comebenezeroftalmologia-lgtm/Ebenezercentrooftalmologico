@@ -5137,11 +5137,11 @@
           "id": "506014",
           "name": "PYP (Particular y Prepagada) y Ecopetrol",
           "isMutual": false,
-          "recibidas": 628,
+          "recibidas": 636,
           "contestadas": 612,
-          "perdidas": 16,
+          "perdidas": 24,
           "esperaMin": 0.4,
-          "slaPct": 91.4,
+          "slaPct": 90.25,
           "agents": [
             {
               "id": "1005",
@@ -5189,11 +5189,11 @@
           "id": "506015",
           "name": "Cirugía Refractiva",
           "isMutual": false,
-          "recibidas": 27,
+          "recibidas": 28,
           "contestadas": 26,
-          "perdidas": 1,
-          "esperaMin": 0.2,
-          "slaPct": 96.3,
+          "perdidas": 2,
+          "esperaMin": 0.6,
+          "slaPct": 92.86,
           "agents": [
             {
               "id": "1005",
@@ -5267,7 +5267,7 @@
     }
   ],
   "_parcial": {
-    "intento": "2026-12-19 07:00:24",
+    "intento": "2026-12-19 10:53:41",
     "digiturno": "FALLO",
     "contactCenter": "ok",
     "nota": "La fecha de arriba NO se movio: hay datos sin actualizar."
