@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18 15:24:04",
+  "updatedAt": "2026-12-22 07:39:42",
   "sources": {
     "digiturno": "http://192.168.200.11:6663/SGTWidgetGestureApi",
     "contactCenter": "https://pbx.itmsas.com/sonata/service/v1/api"
@@ -462,50 +462,50 @@
       "steps": {
         "step1": {
           "sede1": {
-            "turnos": 2439,
-            "espera": 5.9,
+            "turnos": 2633,
+            "espera": 6.0,
             "atencion": 0.0
           },
           "sede2": {
-            "turnos": 3826,
-            "espera": 30.8,
+            "turnos": 4029,
+            "espera": 30.7,
             "atencion": 0.0
           }
         },
         "step2": {
           "sede1": {
-            "turnos": 2439,
+            "turnos": 2633,
             "espera": 0.0,
             "atencion": 3.6
           },
           "sede2": {
-            "turnos": 3826,
+            "turnos": 4029,
             "espera": 0.0,
             "atencion": 1.8
           }
         },
         "step3": {
           "sede1": {
-            "turnos": 1133,
-            "espera": 14.7,
+            "turnos": 1217,
+            "espera": 14.9,
             "atencion": 14.5
           },
           "sede2": {
-            "turnos": 2888,
-            "espera": 19.7,
+            "turnos": 3090,
+            "espera": 19.9,
             "atencion": 6.5
           }
         },
         "step4": {
           "sede1": {
-            "turnos": 276,
-            "espera": 37.9,
-            "atencion": 17.4
+            "turnos": 296,
+            "espera": 38.6,
+            "atencion": 17.7
           },
           "sede2": {
-            "turnos": 959,
-            "espera": 52.7,
-            "atencion": 9.4
+            "turnos": 1057,
+            "espera": 54.4,
+            "atencion": 9.5
           }
         },
         "step5": {
@@ -515,8 +515,8 @@
             "atencion": 0.0
           },
           "sede2": {
-            "turnos": 1111,
-            "espera": 22.5,
+            "turnos": 1139,
+            "espera": 22.3,
             "atencion": 2.0
           }
         }
@@ -525,120 +525,120 @@
         "sede1": [
           {
             "hora": 7,
-            "turnos": 392,
-            "espera": 6.9
+            "turnos": 428,
+            "espera": 7.3
           },
           {
             "hora": 8,
-            "turnos": 519,
-            "espera": 8.6
+            "turnos": 548,
+            "espera": 8.7
           },
           {
             "hora": 9,
-            "turnos": 541,
-            "espera": 9.3
+            "turnos": 569,
+            "espera": 9.4
           },
           {
             "hora": 10,
-            "turnos": 489,
-            "espera": 12.0
+            "turnos": 532,
+            "espera": 12.2
           },
           {
             "hora": 11,
-            "turnos": 395,
-            "espera": 12.7
+            "turnos": 424,
+            "espera": 12.8
           },
           {
             "hora": 12,
-            "turnos": 177,
-            "espera": 15.7
+            "turnos": 183,
+            "espera": 16.4
           },
           {
             "hora": 13,
-            "turnos": 371,
-            "espera": 12.1
+            "turnos": 398,
+            "espera": 11.9
           },
           {
             "hora": 14,
-            "turnos": 427,
-            "espera": 10.2
+            "turnos": 450,
+            "espera": 10.3
           },
           {
             "hora": 15,
-            "turnos": 339,
-            "espera": 12.6
+            "turnos": 376,
+            "espera": 13.0
           },
           {
             "hora": 16,
-            "turnos": 164,
-            "espera": 13.2
+            "turnos": 190,
+            "espera": 13.9
           },
           {
             "hora": 17,
-            "turnos": 28,
-            "espera": 10.3
+            "turnos": 42,
+            "espera": 9.8
           }
         ],
         "sede2": [
           {
             "hora": 6,
-            "turnos": 305,
-            "espera": 14.2
+            "turnos": 340,
+            "espera": 13.9
           },
           {
             "hora": 7,
-            "turnos": 764,
-            "espera": 24.1
+            "turnos": 814,
+            "espera": 24.0
           },
           {
             "hora": 8,
-            "turnos": 1098,
+            "turnos": 1148,
             "espera": 32.3
           },
           {
             "hora": 9,
-            "turnos": 1192,
-            "espera": 31.8
+            "turnos": 1245,
+            "espera": 31.7
           },
           {
             "hora": 10,
-            "turnos": 1101,
-            "espera": 30.2
+            "turnos": 1143,
+            "espera": 30.4
           },
           {
             "hora": 11,
-            "turnos": 783,
-            "espera": 27.0
+            "turnos": 813,
+            "espera": 27.4
           },
           {
             "hora": 12,
-            "turnos": 598,
-            "espera": 25.7
+            "turnos": 624,
+            "espera": 26.2
           },
           {
             "hora": 13,
-            "turnos": 737,
-            "espera": 25.1
+            "turnos": 760,
+            "espera": 25.7
           },
           {
             "hora": 14,
-            "turnos": 799,
-            "espera": 30.1
+            "turnos": 847,
+            "espera": 29.8
           },
           {
             "hora": 15,
-            "turnos": 822,
-            "espera": 30.3
+            "turnos": 905,
+            "espera": 31.6
           },
           {
             "hora": 16,
-            "turnos": 460,
-            "espera": 27.3
+            "turnos": 540,
+            "espera": 29.0
           },
           {
             "hora": 17,
-            "turnos": 109,
-            "espera": 32.0
+            "turnos": 120,
+            "espera": 32.5
           },
           {
             "hora": 18,
@@ -661,8 +661,8 @@
           },
           {
             "hora": 8,
-            "turnos": 27,
-            "espera": 23.3
+            "turnos": 29,
+            "espera": 23.9
           },
           {
             "hora": 9,
@@ -671,18 +671,18 @@
           },
           {
             "hora": 10,
-            "turnos": 38,
-            "espera": 37.3
+            "turnos": 40,
+            "espera": 36.2
           },
           {
             "hora": 11,
-            "turnos": 47,
-            "espera": 38.1
+            "turnos": 48,
+            "espera": 38.3
           },
           {
             "hora": 12,
-            "turnos": 23,
-            "espera": 51.9
+            "turnos": 25,
+            "espera": 53.2
           },
           {
             "hora": 13,
@@ -691,23 +691,23 @@
           },
           {
             "hora": 14,
-            "turnos": 24,
-            "espera": 31.3
+            "turnos": 26,
+            "espera": 30.0
           },
           {
             "hora": 15,
-            "turnos": 30,
-            "espera": 42.9
+            "turnos": 36,
+            "espera": 44.6
           },
           {
             "hora": 16,
-            "turnos": 30,
-            "espera": 38.1
+            "turnos": 34,
+            "espera": 41.8
           },
           {
             "hora": 17,
-            "turnos": 2,
-            "espera": 65.9
+            "turnos": 3,
+            "espera": 66.2
           }
         ],
         "sede2": [
@@ -718,58 +718,58 @@
           },
           {
             "hora": 7,
-            "turnos": 35,
-            "espera": 39.6
+            "turnos": 41,
+            "espera": 39.4
           },
           {
             "hora": 8,
-            "turnos": 132,
-            "espera": 43.0
+            "turnos": 142,
+            "espera": 44.2
           },
           {
             "hora": 9,
-            "turnos": 122,
-            "espera": 54.3
+            "turnos": 132,
+            "espera": 54.9
           },
           {
             "hora": 10,
-            "turnos": 131,
-            "espera": 48.3
+            "turnos": 140,
+            "espera": 49.9
           },
           {
             "hora": 11,
-            "turnos": 117,
-            "espera": 57.0
+            "turnos": 126,
+            "espera": 59.7
           },
           {
             "hora": 12,
-            "turnos": 96,
-            "espera": 59.8
+            "turnos": 104,
+            "espera": 62.8
           },
           {
             "hora": 13,
-            "turnos": 68,
-            "espera": 69.3
+            "turnos": 77,
+            "espera": 71.6
           },
           {
             "hora": 14,
-            "turnos": 78,
-            "espera": 61.2
+            "turnos": 86,
+            "espera": 62.5
           },
           {
             "hora": 15,
-            "turnos": 70,
-            "espera": 53.5
+            "turnos": 83,
+            "espera": 53.8
           },
           {
             "hora": 16,
-            "turnos": 68,
-            "espera": 41.6
+            "turnos": 79,
+            "espera": 44.6
           },
           {
             "hora": 17,
-            "turnos": 35,
-            "espera": 49.4
+            "turnos": 40,
+            "espera": 52.1
           },
           {
             "hora": 18,
@@ -779,12 +779,12 @@
         ]
       },
       "_extraccion": {
-        "cuando": "2026-12-18 15:23",
+        "cuando": "2026-12-22 07:39",
         "desde": "2026-12-01",
-        "hasta": "2026-12-18",
-        "registros_leidos": 12632,
-        "turnos_sede1": 3848,
-        "turnos_sede2": 8784
+        "hasta": "2026-12-22",
+        "registros_leidos": 13461,
+        "turnos_sede1": 4146,
+        "turnos_sede2": 9315
       }
     }
   ],
@@ -5041,11 +5041,11 @@
           "id": "506012",
           "name": "Mutual Subsidiado",
           "isMutual": true,
-          "recibidas": 2628,
+          "recibidas": 2633,
           "contestadas": 1701,
-          "perdidas": 927,
+          "perdidas": 932,
           "esperaMin": 5.7,
-          "slaPct": 24.73,
+          "slaPct": 24.69,
           "agents": [
             {
               "id": "1003",
@@ -5085,11 +5085,11 @@
           "id": "506013",
           "name": "Mutual Contributivo",
           "isMutual": true,
-          "recibidas": 764,
+          "recibidas": 769,
           "contestadas": 527,
-          "perdidas": 237,
+          "perdidas": 242,
           "esperaMin": 5.2,
-          "slaPct": 28.14,
+          "slaPct": 27.96,
           "agents": [
             {
               "id": "1003",
@@ -5265,11 +5265,5 @@
         }
       ]
     }
-  ],
-  "_parcial": {
-    "intento": "2026-12-21 22:46:14",
-    "digiturno": "FALLO",
-    "contactCenter": "ok",
-    "nota": "La fecha de arriba NO se movio: hay datos sin actualizar."
-  }
+  ]
 }
