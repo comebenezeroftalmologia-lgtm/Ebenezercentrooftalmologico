@@ -19231,6 +19231,7 @@ async function excelResumenSedes(){
     try{ localStorage.setItem("liq_listos", JSON.stringify(L)); }catch(e){}
     try{ if(window.NUBE&&NUBE.guardarAjuste) NUBE.guardarAjuste(cl, on?L[cl]:null); }catch(e){} };
   function regs(med){ var vis={}, L=[];
+    try{ if(window.mcFilasPanel){ var _Z=window.mcFilasPanel(med); if(_Z) return _Z; } }catch(e){}   // v55: mes cerrado = renglones del cierre
     (window.DRILL||[]).forEach(function(g){ if(!g||!g.forEach) return;
       g.forEach(function(r){ if(!r||r.med!==med) return; var k=String(r.k||""); if(!k||vis[k]) return; vis[k]=1; L.push(r); }); });
     return L; }
@@ -19243,34 +19244,36 @@ async function excelResumenSedes(){
   window.pacFiltrar = function(el){ var pan=el.closest(".pacpanel");
     var q=norm((pan.querySelector(".pacq")||{}).value||"");
     var ch=pan.querySelector(".pacchip.on"); var f=ch?ch.getAttribute("data-f"):"todos";
-    var sc=pan.querySelector(".pacsel"); var c=sc?sc.value:"";
+    var sc=pan.querySelector(".pacsel:not(.pacmodo):not(.pacsede)"); var c=sc?sc.value:""; var sd=pan.querySelector(".pacsede"); var sdv=sd?sd.value:"";
     pan.querySelectorAll(".pacitem").forEach(function(it){ var hay=false;
       it.querySelectorAll(".pacrow").forEach(function(rw){
         var okT=!q||(rw.getAttribute("data-txt")||"").indexOf(q)>=0;
         var okC=!c||rw.getAttribute("data-cat")===c;
         var t=rw.getAttribute("data-tipo"), pg=rw.getAttribute("data-pago");
         var okF=(f==="todos")||(f==="fija"&&t==="fija"&&pg==="1")||(f==="pct"&&t==="pct")||(f==="cero"&&pg==="0");
-        var v=okT&&okC&&okF; rw.style.display=v?"":"none"; if(v) hay=true; });
+        var okS=!sdv||rw.getAttribute("data-sede")===sdv; var v=okT&&okC&&okF&&okS; rw.style.display=v?"":"none"; if(v) hay=true; });
       it.style.display=hay?"":"none"; }); };
   window.pacChip=function(b){ var pan=b.closest(".pacpanel"); pan.querySelectorAll(".pacchip").forEach(function(x){x.classList.remove("on");}); b.classList.add("on"); pacFiltrar(b); };
   window.pacModo=function(sel){ var card=sel.closest(".doc-card"); var pan=sel.closest(".pacpanel");
     var q=(pan.querySelector(".pacq")||{}).value||""; var ch=pan.querySelector(".pacchip.on"); var f=ch?ch.getAttribute("data-f"):"todos";
-    var c=(pan.querySelector(".pacsel")||{}).value||"";
+    var c=(pan.querySelector(".pacsel:not(.pacmodo):not(.pacsede)")||{}).value||""; var sdv=(pan.querySelector(".pacsede")||{}).value||"";
     pan.remove(); window.__pacInyectar(card, sel.value);
     var np=card.querySelector(".pacpanel"); if(!np) return;
-    np.querySelector(".pacq").value=q; np.querySelector(".pacsel").value=c;
+    np.querySelector(".pacq").value=q; (np.querySelector(".pacsel:not(.pacmodo):not(.pacsede)")||{}).value=c; var _sd=np.querySelector(".pacsede"); if(_sd) _sd.value=sdv;
     np.querySelectorAll(".pacchip").forEach(function(x){ x.classList.toggle("on", x.getAttribute("data-f")===f); });
     np.querySelector(".pacmodo").value=sel.value;
     pacFiltrar(np.querySelector(".pacq")); };
   function panelHTML(med, modo){
     var L=regs(med); if(!L.length) return "";
+    var _cie=!!L[0]._cie, _sds={}, _tc=0; if(_cie) L.forEach(function(r){ _sds[r.sede]=1; _tc+=Number(r.total)||0; });
     var LS=leer(); modo=modo||"pac";
     var cats={}; L.forEach(function(r){ cats[cat(r.detalle)]=1; });
     var gr={};
     L.forEach(function(r){ var g = (modo==="srv") ? cat(r.detalle) : String(r.paciente||"(sin paciente)"); (gr[g]=gr[g]||[]).push(r); });
     var keys=Object.keys(gr).sort();
     var h=[];
-    h.push("<div class=\"pacpanel\"><div class=\"pacbar\">");
+    h.push("<div class=\"pacpanel\">"+(_cie?"<div style=\"padding:7px 10px;background:#eef8f0;color:#1a5c2e;font-size:12.5px;border-bottom:1px solid #d5ebda\"><b>Mes cerrado:</b> renglones del cierre (los mismos del link), todas las sedes. Total "+money(_tc)+". No cambian al volver a liquidar.</div>":"")+"<div class=\"pacbar\">");
+    if(_cie) h.push("<select class=\"pacsede pacsel\" onchange=\"pacFiltrar(this)\"><option value=\"\">Todas las sedes</option>"+Object.keys(_sds).sort().map(function(s){return "<option value=\""+esc(s)+"\">"+esc(s)+"</option>";}).join("")+"</select>");
     h.push("<input class=\"pacq\" placeholder=\"Buscar paciente, c\u00e9dula o servicio...\" oninput=\"pacFiltrar(this)\">");
     h.push("<select class=\"pacmodo pacsel\" onchange=\"pacModo(this)\"><option value=\"pac\">Agrupar por paciente</option><option value=\"srv\">Agrupar por servicio</option></select>");
     h.push("<select class=\"pacsel\" onchange=\"pacFiltrar(this)\"><option value=\"\">Todos los servicios</option>"+Object.keys(cats).sort().map(function(c){return "<option value=\""+esc(c)+"\">"+esc(c)+"</option>";}).join("")+"</select>");
@@ -19285,13 +19288,13 @@ async function excelResumenSedes(){
       rs.forEach(function(r){ var ct=cat(r.detalle); var pct=/%/.test(String(r.regla||"")); var pago=(Number(r.total)||0)>0?"1":"0";
         var txt=norm(String(r.paciente||"")+" "+(r.ced||"")+" "+(r.detalle||"")+" "+ct);
         var ck=LS["LST|"+String(r.k)]?" checked":"";
-        h.push("<label class=\"pacrow\" data-cat=\""+esc(ct)+"\" data-tipo=\""+(pct?"pct":"fija")+"\" data-pago=\""+pago+"\" data-txt=\""+esc(txt)+"\">"
+        h.push("<label class=\"pacrow\" data-cat=\""+esc(ct)+"\" data-tipo=\""+(pct?"pct":"fija")+"\" data-pago=\""+pago+"\" data-sede=\""+esc(r.sede||"")+"\" data-txt=\""+esc(txt)+"\">"
          +"<input type=\"checkbox\" data-k=\""+esc(r.k)+"\" onchange=\"pacMarcar(this)\""+ck+">"
          +"<span class=\"pf\">"+esc(String(r.fecha||"").slice(0,10))+"</span>"
          +"<span class=\"pc\">"+esc(ct)+"</span>"
          +"<span class=\"pd\">"+esc(modo==="srv"?String(r.paciente||""):String(r.detalle||""))+"</span>"
          +"<span class=\"pe\">"+esc(String(r.emp||"").slice(0,20))+"</span>"
-         +"<span class=\"pr\">"+(pct?"<span class=\"tagpct\">% facturado</span> ":"<span class=\"tagfija\">fija</span> ")+esc(String(r.regla||"").slice(0,55))+"</span>"
+         +"<span class=\"pr\">"+(r._cie?"<span class=\"tagfija\">cierre</span> ":(pct?"<span class=\"tagpct\">% facturado</span> ":"<span class=\"tagfija\">fija</span> "))+esc(String(r.regla||"").slice(0,55))+"</span>"
          +"<span class=\"pv\">"+money(r.total)+"</span></label>"); });
       h.push("</div>"); });
     h.push("</div></div>"); return h.join(""); }
@@ -20813,10 +20816,12 @@ try{
     else if(viejo && viejo.medicos){ var kv=claveDe(viejo.periodo); if(kv) cortes[kv]=viejo; }
     var kN=claveDe(datos.periodo);
     if(!kN){ alert("No pude leer el mes del período — se arma solo con este corte."); cortes={}; kN='actual'; }
-    cortes[kN]=datos;
+    /* v55: un mes cerrado no se toca: queda el corte que ya está publicado */
+    var _kCerr = !!(window.mesCerrado && window.mesCerrado(kN) && cortes[kN]);
+    if(!_kCerr) cortes[kN]=datos;
     var ks=Object.keys(cortes).sort();
     while(ks.length>6){ delete cortes[ks[0]]; ks.shift(); }
-    var datosStr = JSON.stringify({cortes:cortes, actual:kN});
+    var datosStr = JSON.stringify({cortes:cortes, actual:(_kCerr && viejo && viejo.actual && cortes[viejo.actual]) ? viejo.actual : kN});
     var nuevo = html.slice(0, a+1) + datosStr + html.slice(b);
     return {html:nuevo, datos:datosStr, hay:hay, datosObj:datos};
   }
@@ -23016,7 +23021,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-16 · 54';
+  var VER = '2026-12-22 · 55';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -23730,6 +23735,190 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     window.__fichaValor.__fh=true;
   }
   cargar();
+})();
+</script>
+
+<script>
+/* ===== v55 · MES CERRADO DE VERDAD (22/12/2026, pedido del administrador) =====
+   Un mes cerrado es ley:
+   - se muestra exactamente el cierre que se congeló (el mismo del link), sea una sede o «Todo»;
+   - volver a liquidar NO guarda cierre, NO sube la sede a la nube y NO cambia el link;
+   - el detalle por paciente muestra los renglones del cierre, sin recalcular;
+   - nadie borra un cierre congelado.
+   Solo el administrador cierra o reabre un mes, con motivo, y queda en auditoría.
+   Noviembre 2026 queda congelado con los cierres de siau del 10/12 (los del link), con la
+   corrección de Ovalle a $3.900.000 aprobada el 22/12. Los meses anteriores a noviembre
+   quedan protegidos contra escritura con su regla de siempre. */
+(function(){
+  if(window.__mesCerradoV55) return; window.__mesCerradoV55 = true;
+  var SIAU = 'TWkVhOTn9jOUCFlJbxQKD9SenIh1';
+  var BASE = {'2026-11': {S1:'2026-11|S1|'+SIAU, S2:'2026-11|S2|'+SIAU, CIR:'2026-11|CIR|'+SIAU,
+    por:'Pedro Luis Herrera (administrador)', el:'2026-12-22',
+    motivo:'Noviembre cerrado: vale lo enviado (el link). Incluye Ovalle $3.900.000 aprobado interno.'}};
+  var PARTES = ['S1','S2','CIR'];
+  var MC = JSON.parse(JSON.stringify(BASE));
+  try{ var c0 = JSON.parse(localStorage.getItem('liq_meses_cerrados')||'null'); if(c0) MC = mezclar(c0); }catch(e){}
+  function mezclar(x){ var n = JSON.parse(JSON.stringify(BASE));
+    Object.keys(x||{}).forEach(function(k){ if(/^\d{4}-\d{2}$/.test(k) && x[k] && typeof x[k]==='object') n[k] = x[k]; }); return n; }
+  function mes(per){ return String(per||'').split('|')[0]; }
+  function conIds(e){ return !!(e && !e.abierto && e.S1 && e.S2 && e.CIR); }
+  window.mesCerrado = function(per){ var b = mes(per); if(!/^\d{4}-\d{2}$/.test(b)) return false;
+    var e = MC[b]; if(e && e.abierto) return false; if(conIds(e)) return true;
+    return b < '2026-11'; };                       // meses viejos: protegidos con su regla de siempre
+  window.mesCerradoInfo = function(per){ return MC[mes(per)] || null; };
+  function perAhora(){ try{ return (typeof nubePeriodoActual==='function') ? (nubePeriodoActual()||'') : ''; }catch(e){ return ''; } }
+  function fb(){ try{ return (typeof FB!=='undefined') ? FB : null; }catch(e){ return null; } }
+  function m$(v){ try{ return money(Math.round(v||0)); }catch(e){ return '$ '+Math.round(v||0).toLocaleString('es-CO'); } }
+  function quien(){ try{ return (NUBE.perfil && NUBE.perfil.nombre) || (NUBE.user && NUBE.user.email) || ''; }catch(e){ return ''; } }
+  function esAdm(){ try{ return (typeof cgEsAdmin==='function') ? !!cgEsAdmin() : false; }catch(e){ return false; } }
+  var _ultAviso = 0;
+  function aviso(txt){ var n = Date.now(); if(n - _ultAviso < 4000) return; _ultAviso = n;
+    try{ var d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99999;max-width:560px;' +
+        'background:#1e3a6b;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:0 6px 22px rgba(0,0,0,.25)';
+      d.textContent = txt; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 6000); }catch(e){} }
+  async function cargarMC(){
+    var F = fb(); if(!F || !window.NUBE || !NUBE.db) return false;
+    try{ var d = await F.getDoc(F.doc(NUBE.db,'config','meses_cerrados'));
+      MC = mezclar(d.exists() ? d.data() : {});
+      try{ localStorage.setItem('liq_meses_cerrados', JSON.stringify(MC)); }catch(e){}
+      return true; }catch(e){ return false; }
+  }
+  window.__mcCargar = cargarMC;
+
+  /* --- renglones del cierre, tal como están en el link vivo --- */
+  var LINK = {};
+  async function cargarLink(per){ var b = mes(per); if(!b) return null; if(LINK[b]) return LINK[b];
+    try{ var r = await fetch('/honorarios?mc='+Date.now(), {cache:'no-store'});
+      if(!r.ok) r = await fetch('/honorarios/index.html?mc='+Date.now(), {cache:'no-store'});
+      var h = await r.text(), i = h.indexOf('id="datos"'); if(i < 0) return null;
+      var a = h.indexOf('>', i)+1, z = h.indexOf('<\/'+'script>', a);
+      var D = JSON.parse(h.slice(a, z)); var c = D && D.cortes && D.cortes[b];
+      if(c && c.medicos) LINK[b] = c;
+    }catch(e){}
+    return LINK[b] || null; }
+  window.__mcLink = cargarLink;
+  function nn(s){ return String(s||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim(); }
+  window.mcFilasPanel = function(med){
+    var per = perAhora(); if(!window.mesCerrado(per)) return null;
+    var c = LINK[mes(per)]; if(!c){ cargarLink(per); return []; }   // nunca el recálculo en un mes cerrado
+    var md = c.medicos[med], key = med;
+    if(!md){ var k = nn(med); Object.keys(c.medicos).some(function(x){ if(nn(x)===k){ md = c.medicos[x]; key = x; return true; } return false; }); }
+    if(!md) return [];
+    return (md.f||[]).map(function(r, i){ return {_cie:true, k:'CIE|'+mes(per)+'|'+key+'|'+i, med:med, sede:String(r[0]||''),
+      fecha:r[1], emp:String(r[0]||'')+' · '+String(r[2]||''), paciente:r[4], detalle:r[5],
+      regla:String(r[3]||''), total:Math.round(Number(r[6])||0)}; });
+  };
+  window.mcTotalMedico = function(med){ var per = perAhora(), c = LINK[mes(per)]; if(!c) return null;
+    var md = c.medicos[med]; return md ? Math.round(md.t||0) : null; };
+
+  function instalar(){
+    if(!window.NUBE || !NUBE.leerCierres || NUBE.__mcV55) return false;
+    NUBE.__mcV55 = true;
+    var _lc = NUBE.leerCierres.bind(NUBE);
+    window.__mcLeerSinCandado = _lc;
+    /* 1) leer: un mes congelado devuelve SOLO los cierres congelados */
+    NUBE.leerCierres = async function(per){
+      var b = mes(per), e = MC[b];
+      if(!window.mesCerrado(per) || !conIds(e)) return _lc(per);
+      var r = await _lc(b), todos = (r && r._todos) ? r._todos : (Array.isArray(r) ? r : []), out = [];
+      for(var i=0;i<PARTES.length;i++){ var p = PARTES[i], id = e[p], x = null;
+        todos.forEach(function(c){ if(c && c.id === id) x = c; });
+        if(!x){ try{ var F = fb(); var d = await F.getDoc(F.doc(NUBE.db,'liquidaciones',id)); if(d.exists()) x = Object.assign({id:d.id}, d.data()); }catch(err){} }
+        if(x){ x = Object.assign({}, x, {mesCerrado:true}); if(x.confirmada === false) x.confirmada = true; out.push(x); }
+      }
+      if(out.length < PARTES.length) return r;      // sin conexión: lo de siempre (y el caché)
+      out._todos = out.slice(); return out;
+    };
+    /* 2) guardar cierre: no en un mes cerrado */
+    var _gc = NUBE.guardarCierre.bind(NUBE);
+    NUBE.guardarCierre = async function(periodo){
+      if(window.mesCerrado(periodo)){ aviso('Mes cerrado: la liquidación no se guarda. Lo que vale es el cierre.'); return false; }
+      return _gc.apply(NUBE, arguments); };
+    /* 3) subir la sede (lo que arma el link): no en un mes cerrado */
+    var _pa = NUBE.publicarArchivo.bind(NUBE);
+    NUBE.publicarArchivo = async function(periodo, tipo){
+      if(window.mesCerrado(periodo) && /^hon_/.test(String(tipo||''))) return {omitido:'mes cerrado'};
+      return _pa.apply(NUBE, arguments); };
+    /* 4) borrar: un cierre congelado no se borra */
+    if(NUBE.admBorrar){ var _ab = NUBE.admBorrar.bind(NUBE);
+      NUBE.admBorrar = async function(col, id){
+        if(col === 'liquidaciones'){ var b = mes(String(id||'')); var e = MC[b];
+          if(window.mesCerrado(b) && (!conIds(e) || PARTES.some(function(p){ return e[p] === id; })))
+            throw new Error('Mes cerrado: este cierre no se puede borrar. Primero el administrador reabre el mes.'); }
+        return _ab.apply(NUBE, arguments); }; }
+    /* 5) el acta del liquidador */
+    if(typeof window.nubeGuardarCierre === 'function'){ var _ng = window.nubeGuardarCierre;
+      window.nubeGuardarCierre = async function(){
+        var per = perAhora(); if(per && window.mesCerrado(per)){ aviso('Mes cerrado: se muestra el cierre. No se guarda ni se publica nada.'); return; }
+        return _ng.apply(this, arguments); }; }
+    /* 6) el caché del cierre de un mes congelado se rehace con los cierres correctos */
+    try{ Object.keys(MC).forEach(function(k){ if(conIds(MC[k]) && !localStorage.getItem('liq_mc55_'+k)){
+      localStorage.removeItem('liq_mes_cerrado_'+k); localStorage.setItem('liq_mc55_'+k, '1'); } }); }catch(e){}
+    /* 7) el sello */
+    if(window.CIE && CIE.sello){ var _se = CIE.sello;
+      CIE.sello = function(){ var r = _se.apply(this, arguments); try{ sello(); }catch(e){} return r; }; }
+    cargarMC().then(function(){ try{ if(window.CIE && CIE.sello) CIE.sello(); }catch(e){} });
+    return true;
+  }
+  if(!instalar()){ var _t = setInterval(function(){ if(instalar()) clearInterval(_t); }, 500); setTimeout(function(){ clearInterval(_t); }, 60000); }
+
+  /* --- sello: cerrado de verdad / abierto, y botones del administrador --- */
+  function sello(){
+    var d = document.getElementById('cieSello'); if(!d) return;
+    var per = perAhora(), b = mes(per), cer = window.mesCerrado(per), e = MC[b] || {}, adm = esAdm();
+    if(cer){
+      if(!LINK[b]) cargarLink(per).then(function(c){ if(c) try{ CIE.sello(); }catch(err){} });
+      var tl = 0; try{ (LINK[b] && LINK[b].meta || []).forEach(function(x){ tl += Math.round(x.total||0); }); }catch(err){}
+      var ex = '<br><span style="color:#1a5c2e"><b>Congelado.</b> Volver a liquidar o buscar «Todo» no cambia nada: no se guarda ni se publica. ' +
+        (tl ? 'Link: ' + m$(tl) + '. ' : '') + (e.el ? 'Cerrado el ' + e.el + (e.por ? ' por ' + e.por : '') + '. ' : '') + '</span>' +
+        (adm ? ' <a href="#" id="mcReabrir" style="color:#9a3412">Reabrir el mes</a>' : '');
+      if(d.innerHTML.indexOf('mcReabrir') < 0 && d.innerHTML.indexOf('Congelado.') < 0) d.innerHTML += ex;
+    } else if(window.CIE && CIE.hay){
+      d.innerHTML = '<b>Mes abierto.</b> Estas son las cifras del último cierre guardado; cambian si se vuelve a liquidar. ' +
+        'Para que no se muevan, el administrador cierra el mes.' + (adm ? ' <a href="#" id="mcCerrar" style="color:#1d4ed8">Cerrar el mes</a>' : '');
+    }
+    var a = document.getElementById('mcReabrir'); if(a) a.onclick = function(ev){ ev.preventDefault(); caja(d, 'reabrir', per); };
+    var c = document.getElementById('mcCerrar'); if(c) c.onclick = function(ev){ ev.preventDefault(); caja(d, 'cerrar', per); };
+  }
+  async function caja(d, que, per){
+    var b = mes(per), x = document.getElementById('mcCaja'); if(x) x.remove();
+    x = document.createElement('div'); x.id = 'mcCaja';
+    x.style.cssText = 'margin-top:8px;padding:8px 10px;border:1px dashed #94a3b8;border-radius:8px;background:#fff';
+    var elegidos = null, txt = '';
+    if(que === 'cerrar'){
+      var arr = []; try{ arr = await window.__mcLeerSinCandado(b); }catch(e){}
+      var uno = (window.cieUnoPorParte ? cieUnoPorParte(arr) : arr) || [];
+      elegidos = {}; uno.forEach(function(c){ if(c && c.id && PARTES.indexOf(String(c.parte)) >= 0) elegidos[c.parte] = c; });
+      var faltan = PARTES.filter(function(p){ return !elegidos[p]; });
+      if(faltan.length){ x.innerHTML = 'No se puede cerrar: falta el cierre de ' + faltan.join(', ') + '.'; d.appendChild(x); return; }
+      var tot = 0; txt = PARTES.map(function(p){ var c = elegidos[p]; tot += Math.round(c.total||0);
+        return p + ' ' + m$(c.total) + ' · ' + (c.porNombre||''); }).join(' | ');
+      x.innerHTML = '<b>Se congela con:</b> ' + txt + ' | <b>Total ' + m$(tot) + '</b><br>';
+    } else x.innerHTML = '<b>Reabrir ' + b + ':</b> las cifras se podrán volver a mover. ';
+    x.innerHTML += '<input id="mcMot" placeholder="Motivo (obligatorio)" style="min-width:260px;padding:4px 8px;margin:4px 6px 0 0">' +
+      '<button id="mcOk" style="padding:4px 10px">' + (que==='cerrar' ? 'Confirmar cierre' : 'Confirmar reapertura') + '</button> ' +
+      '<button id="mcNo" style="padding:4px 10px">Cancelar</button> <span id="mcMsg"></span>';
+    d.appendChild(x);
+    document.getElementById('mcNo').onclick = function(){ x.remove(); };
+    document.getElementById('mcOk').onclick = async function(){
+      var mot = (document.getElementById('mcMot').value||'').trim(), msg = document.getElementById('mcMsg');
+      if(mot.length < 5){ msg.textContent = 'Escriba el motivo.'; return; }
+      var ahora = new Date().toISOString(), F = fb(), reg = {};
+      if(que === 'cerrar'){ reg[b] = {S1:elegidos.S1.id, S2:elegidos.S2.id, CIR:elegidos.CIR.id, por:quien(), el:ahora.slice(0,10),
+          motivo:mot, abierto:false, resumen:txt.slice(0,300)}; }
+      else { var ant = MC[b] || {}; reg[b] = Object.assign({}, ant, {abierto:true, reabiertoPor:quien(), reabiertoEl:ahora, motivoReabrir:mot}); }
+      try{ await F.setDoc(F.doc(NUBE.db,'config','meses_cerrados'), reg, {merge:true}); }
+      catch(e){ msg.textContent = 'No se pudo guardar: ' + (e.message||e); return; }
+      try{ if(NUBE.audit) NUBE.audit({accion:(que==='cerrar' ? 'MES CERRADO' : 'MES REABIERTO'), periodo:b, parte:'', detalle:(mot + ' · ' + txt).slice(0,300)}); }catch(e){}
+      MC[b] = reg[b]; try{ localStorage.setItem('liq_meses_cerrados', JSON.stringify(MC)); localStorage.removeItem('liq_mes_cerrado_'+b); }catch(e){}
+      msg.textContent = que==='cerrar' ? 'Mes cerrado.' : 'Mes reabierto.';
+      try{ if(window.CIE){ CIE.pedido = {}; CIE.per = ''; } if(typeof window.render==='function') window.render(); }catch(e){}
+    };
+  }
+  /* precargar los renglones del cierre cuando el período cambia a un mes cerrado */
+  var _pv = '';
+  setInterval(function(){ var p = perAhora(); if(p && p !== _pv){ _pv = p; if(window.mesCerrado(p)) cargarLink(p); } }, 1500);
 })();
 </script>
 
