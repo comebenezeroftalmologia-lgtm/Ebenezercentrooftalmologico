@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23 09:34:28",
+  "updatedAt": "2026-12-23 11:34:25",
   "sources": {
     "digiturno": "http://192.168.200.11:6663/SGTWidgetGestureApi",
     "contactCenter": "https://pbx.itmsas.com/sonata/service/v1/api"
@@ -462,49 +462,49 @@
       "steps": {
         "step1": {
           "sede1": {
-            "turnos": 2795,
+            "turnos": 2830,
             "espera": 5.9,
             "atencion": 0.0
           },
           "sede2": {
-            "turnos": 4279,
-            "espera": 30.1,
+            "turnos": 4328,
+            "espera": 30.0,
             "atencion": 0.0
           }
         },
         "step2": {
           "sede1": {
-            "turnos": 2795,
+            "turnos": 2830,
             "espera": 0.0,
-            "atencion": 3.6
+            "atencion": 3.7
           },
           "sede2": {
-            "turnos": 4279,
+            "turnos": 4328,
             "espera": 0.0,
             "atencion": 1.8
           }
         },
         "step3": {
           "sede1": {
-            "turnos": 1316,
+            "turnos": 1333,
             "espera": 14.9,
-            "atencion": 14.4
+            "atencion": 14.3
           },
           "sede2": {
-            "turnos": 3277,
+            "turnos": 3318,
             "espera": 19.9,
             "atencion": 6.5
           }
         },
         "step4": {
           "sede1": {
-            "turnos": 299,
-            "espera": 38.5,
-            "atencion": 17.7
+            "turnos": 307,
+            "espera": 38.4,
+            "atencion": 17.6
           },
           "sede2": {
-            "turnos": 1171,
-            "espera": 54.2,
+            "turnos": 1187,
+            "espera": 54.4,
             "atencion": 9.3
           }
         },
@@ -515,7 +515,7 @@
             "atencion": 0.0
           },
           "sede2": {
-            "turnos": 1189,
+            "turnos": 1201,
             "espera": 22.8,
             "atencion": 2.1
           }
@@ -530,23 +530,23 @@
           },
           {
             "hora": 8,
-            "turnos": 604,
+            "turnos": 605,
             "espera": 8.6
           },
           {
             "hora": 9,
-            "turnos": 603,
-            "espera": 9.3
+            "turnos": 627,
+            "espera": 9.5
           },
           {
             "hora": 10,
-            "turnos": 562,
-            "espera": 12.1
+            "turnos": 590,
+            "espera": 12.0
           },
           {
             "hora": 11,
-            "turnos": 441,
-            "espera": 12.6
+            "turnos": 448,
+            "espera": 12.5
           },
           {
             "hora": 12,
@@ -587,28 +587,28 @@
           },
           {
             "hora": 7,
-            "turnos": 878,
+            "turnos": 879,
             "espera": 23.8
           },
           {
             "hora": 8,
-            "turnos": 1247,
-            "espera": 32.0
+            "turnos": 1261,
+            "espera": 31.9
           },
           {
             "hora": 9,
-            "turnos": 1321,
+            "turnos": 1361,
             "espera": 32.0
           },
           {
             "hora": 10,
-            "turnos": 1183,
-            "espera": 30.3
+            "turnos": 1230,
+            "espera": 30.4
           },
           {
             "hora": 11,
-            "turnos": 844,
-            "espera": 27.7
+            "turnos": 860,
+            "espera": 27.8
           },
           {
             "hora": 12,
@@ -661,23 +661,23 @@
           },
           {
             "hora": 8,
-            "turnos": 30,
-            "espera": 23.9
+            "turnos": 31,
+            "espera": 24.2
           },
           {
             "hora": 9,
-            "turnos": 37,
-            "espera": 36.2
+            "turnos": 39,
+            "espera": 37.2
           },
           {
             "hora": 10,
-            "turnos": 40,
-            "espera": 36.2
+            "turnos": 44,
+            "espera": 35.9
           },
           {
             "hora": 11,
-            "turnos": 48,
-            "espera": 38.3
+            "turnos": 49,
+            "espera": 37.9
           },
           {
             "hora": 12,
@@ -728,18 +728,18 @@
           },
           {
             "hora": 9,
-            "turnos": 148,
-            "espera": 57.2
+            "turnos": 154,
+            "espera": 57.5
           },
           {
             "hora": 10,
-            "turnos": 152,
-            "espera": 51.2
+            "turnos": 159,
+            "espera": 51.9
           },
           {
             "hora": 11,
-            "turnos": 139,
-            "espera": 59.2
+            "turnos": 142,
+            "espera": 60.0
           },
           {
             "hora": 12,
@@ -779,12 +779,12 @@
         ]
       },
       "_extraccion": {
-        "cuando": "2026-12-23 09:33",
+        "cuando": "2026-12-23 11:33",
         "desde": "2026-12-01",
         "hasta": "2026-12-23",
-        "registros_leidos": 14326,
-        "turnos_sede1": 4410,
-        "turnos_sede2": 9916
+        "registros_leidos": 14504,
+        "turnos_sede1": 4470,
+        "turnos_sede2": 10034
       }
     }
   ],
@@ -5041,34 +5041,34 @@
           "id": "506012",
           "name": "Mutual Subsidiado",
           "isMutual": true,
-          "recibidas": 2817,
-          "contestadas": 1831,
-          "perdidas": 986,
-          "esperaMin": 5.6,
-          "slaPct": 25.38,
+          "recibidas": 2848,
+          "contestadas": 1861,
+          "perdidas": 987,
+          "esperaMin": 5.5,
+          "slaPct": 26.05,
           "agents": [
             {
               "id": "1003",
               "name": "Maria Angelica",
-              "timbradas": 718,
-              "contestadas": 692,
+              "timbradas": 730,
+              "contestadas": 704,
               "perdidas": 26,
               "duracionMin": 4.2
             },
             {
               "id": "1018",
               "name": "Karen Tatiana",
-              "timbradas": 585,
-              "contestadas": 576,
+              "timbradas": 595,
+              "contestadas": 586,
               "perdidas": 9,
               "duracionMin": 3.4
             },
             {
               "id": "1006",
               "name": "Juliam Aguilar",
-              "timbradas": 540,
-              "contestadas": 520,
-              "perdidas": 20,
+              "timbradas": 551,
+              "contestadas": 528,
+              "perdidas": 23,
               "duracionMin": 3.8
             },
             {
@@ -5085,34 +5085,34 @@
           "id": "506013",
           "name": "Mutual Contributivo",
           "isMutual": true,
-          "recibidas": 826,
-          "contestadas": 572,
-          "perdidas": 254,
-          "esperaMin": 5.1,
-          "slaPct": 29.06,
+          "recibidas": 836,
+          "contestadas": 581,
+          "perdidas": 255,
+          "esperaMin": 5.0,
+          "slaPct": 29.67,
           "agents": [
             {
               "id": "1003",
               "name": "Maria Angelica",
-              "timbradas": 236,
-              "contestadas": 229,
+              "timbradas": 237,
+              "contestadas": 230,
               "perdidas": 7,
               "duracionMin": 4.5
             },
             {
               "id": "1018",
               "name": "Karen Tatiana",
-              "timbradas": 174,
-              "contestadas": 172,
-              "perdidas": 2,
+              "timbradas": 180,
+              "contestadas": 177,
+              "perdidas": 3,
               "duracionMin": 3.9
             },
             {
               "id": "1006",
               "name": "Juliam Aguilar",
-              "timbradas": 157,
-              "contestadas": 154,
-              "perdidas": 3,
+              "timbradas": 163,
+              "contestadas": 157,
+              "perdidas": 6,
               "duracionMin": 3.7
             },
             {
@@ -5137,25 +5137,25 @@
           "id": "506014",
           "name": "PYP (Particular y Prepagada) y Ecopetrol",
           "isMutual": false,
-          "recibidas": 733,
-          "contestadas": 707,
+          "recibidas": 746,
+          "contestadas": 720,
           "perdidas": 26,
           "esperaMin": 0.4,
-          "slaPct": 91.0,
+          "slaPct": 91.15,
           "agents": [
             {
               "id": "1005",
               "name": "Yuranis Castañeda",
-              "timbradas": 367,
-              "contestadas": 329,
+              "timbradas": 377,
+              "contestadas": 339,
               "perdidas": 38,
               "duracionMin": 2.6
             },
             {
               "id": "1001",
               "name": "Fabiola Bustos",
-              "timbradas": 231,
-              "contestadas": 207,
+              "timbradas": 232,
+              "contestadas": 208,
               "perdidas": 24,
               "duracionMin": 3.4
             },
@@ -5170,16 +5170,16 @@
             {
               "id": "1003",
               "name": "Maria Angelica",
-              "timbradas": 49,
-              "contestadas": 46,
+              "timbradas": 50,
+              "contestadas": 47,
               "perdidas": 3,
-              "duracionMin": 5.5
+              "duracionMin": 5.4
             },
             {
               "id": "1006",
               "name": "Juliam Aguilar",
-              "timbradas": 42,
-              "contestadas": 42,
+              "timbradas": 43,
+              "contestadas": 43,
               "perdidas": 0,
               "duracionMin": 4.5
             }
@@ -5189,11 +5189,11 @@
           "id": "506015",
           "name": "Cirugía Refractiva",
           "isMutual": false,
-          "recibidas": 32,
-          "contestadas": 30,
+          "recibidas": 33,
+          "contestadas": 31,
           "perdidas": 2,
           "esperaMin": 0.5,
-          "slaPct": 93.75,
+          "slaPct": 93.94,
           "agents": [
             {
               "id": "1005",
@@ -5214,8 +5214,8 @@
             {
               "id": "1018",
               "name": "Karen Tatiana",
-              "timbradas": 9,
-              "contestadas": 8,
+              "timbradas": 10,
+              "contestadas": 9,
               "perdidas": 1,
               "duracionMin": 5.4
             }
@@ -5226,40 +5226,40 @@
         {
           "id": "1003",
           "name": "Maria Angelica",
-          "timbradas": 1003,
-          "contestadas": 967,
+          "timbradas": 1017,
+          "contestadas": 981,
           "perdidas": 36,
           "duracionMin": 4.3
         },
         {
           "id": "1018",
           "name": "Karen Tatiana",
-          "timbradas": 855,
-          "contestadas": 839,
-          "perdidas": 16,
+          "timbradas": 872,
+          "contestadas": 855,
+          "perdidas": 17,
           "duracionMin": 3.5
         },
         {
           "id": "1006",
           "name": "Juliam Aguilar",
-          "timbradas": 739,
-          "contestadas": 716,
-          "perdidas": 23,
+          "timbradas": 757,
+          "contestadas": 728,
+          "perdidas": 29,
           "duracionMin": 3.8
         },
         {
           "id": "1005",
           "name": "Yuranis Castañeda",
-          "timbradas": 382,
-          "contestadas": 344,
+          "timbradas": 392,
+          "contestadas": 354,
           "perdidas": 38,
           "duracionMin": 2.6
         },
         {
           "id": "1001",
           "name": "Fabiola Bustos",
-          "timbradas": 303,
-          "contestadas": 274,
+          "timbradas": 304,
+          "contestadas": 275,
           "perdidas": 29,
           "duracionMin": 3.4
         }
