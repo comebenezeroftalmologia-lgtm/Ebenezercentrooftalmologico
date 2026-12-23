@@ -8177,6 +8177,10 @@ function liquidarV4(recs, actos, actosAll){
         regla='Cirugía retina Mutual #'+M.frecN; }
     } else if(g!=='M' && cfg.soloMutual){
       pago=0; regla='Convenio propio: no se liquida';
+    } else if((window.__fhR = (window.fhActa ? window.fhActa(h, a, empA, {idxHon:idxHon, idxProc:idxProc, usadas:usadas, actoDia:actoDia, actos:actos}) : null))){
+      // v56: desde dic-2026 el acto se liquida leyendo la ficha completa (reglas del administrador)
+      pago=window.__fhR.pago; regla=window.__fhR.regla;
+      if(window.__fhR.decidir) M.hallazgos.add('[CIR]DECIDIR — '+String(a.pac||'').slice(0,30)+' ('+a.fecha+'): '+String(window.__fhR.regla).slice(0,220));
     } else {
       const fj = v4CirFija(cfg, a.proc, empA, qAct);
       if(fj){
@@ -8294,6 +8298,10 @@ function liquidarV4(recs, actos, actosAll){
       if(fjM && fjM.nota==='tarifa Mutual'){ pago=fjM.v; regla='tarifa Mutual pactada'; }
       else { M.frecN++; pago = M.frecN<=RM.frecCir.cupo ? RM.frecCir.v1 : RM.frecCir.adic; regla='Cirugía retina Mutual #'+M.frecN; }
     } else if(g!=='M' && cfg.soloMutual){ pago=0; regla='Convenio propio: no se liquida';
+    } else if((window.__fhR1 = (window.fhActa1b ? window.fhActa1b(h, r, {recs:recs}) : null))){
+      // v56: cirugía del informe sin acto en la agenda, también con la ficha
+      pago=window.__fhR1.pago; regla=window.__fhR1.regla;
+      if(window.__fhR1.decidir) M.hallazgos.add('[CIR]DECIDIR — '+String(r.p||'').slice(0,30)+' ('+String(r.f||'').slice(0,10)+'): '+String(window.__fhR1.regla).slice(0,220));
     } else {
       const gp1b = v4GrupoProc(mNorm(r.d||''));
       const k1b = gp1b ? (h+'|'+(ced||r.p)+'|'+r.f.slice(0,10)+'|'+gp1b) : null;
@@ -9252,6 +9260,10 @@ function liquidarV4(recs, actos, actosAll){
         M0.M+=cfgM.lenteMutual;
         M0.filas.push({fuente:'cirugia',fecha:r.f,pac:r.p,det:r.d,emp:r.e,t:r.t,fa:r.fa,pago:cfgM.lenteMutual,regla:'Bonificación lente premium de paciente Mutual (ficha)'});
       } else M0.filas.push({fuente:'cirugia',fecha:r.f,pac:r.p,det:r.d,emp:r.e,t:r.t,fa:r.fa,pago:0,regla:'Lente de paciente Mutual: sin bonificación'});
+      continue;
+    }
+    if(window.fhActiva && window.fhActiva() && window.__fhCamp && cedL && window.__fhCamp.has(cedL+'|'+r.f.slice(0,10))){
+      const M0=get(h); M0.filas.push({fuente:'cirugia',fecha:r.f,pac:r.p,det:r.d,emp:r.e,t:r.t,fa:r.fa,pago:0,regla:'Campaña: la ficha no paga bono de lente'});
       continue;
     }
     const cfg=REGLAS_DOC[h];
@@ -10704,7 +10716,7 @@ async function leer(f){
     const tds = tr.querySelectorAll('td');
     if(tds.length<22) return;
     const c = i=>tds[i].textContent.replace(/ /g,' ').trim();
-    recs.push({fecha:c(1), servicio:c(2), asunto:c(4), medico:c(5), empresa:c(7), contrato:c(8),
+    recs.push({fecha:c(1), servicio:c(2), dx:c(3), asunto:c(4), medico:c(5), empresa:c(7), contrato:c(8),
       uf:c(11), factura:c(12), paciente:c(15), codigo:c(16), detalle:c(17),
       tipoPago:c(18), cantidad:parseFloat(c(19))||0, valor:parseFloat(c(20))||0, total:parseFloat(c(21))||0});
   });
@@ -23021,7 +23033,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-22 · 55';
+  var VER = '2026-12-23 · 56';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -23919,6 +23931,338 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
   /* precargar los renglones del cierre cuando el período cambia a un mes cerrado */
   var _pv = '';
   setInterval(function(){ var p = perAhora(); if(p && p !== _pv){ _pv = p; if(window.mesCerrado(p)) cargarLink(p); } }, 1500);
+})();
+</script>
+
+<script>
+/* ===== v56 · CIRUGÍA: EL LIQUIDADOR LEE LA FICHA COMPLETA (desde dic-2026) =====
+   Reglas del administrador (22/12/2026), iguales para todos los médicos:
+   1. Un paciente, un día, un médico = un acto. Se le paga a un solo médico: el del informe/agenda.
+   2. Se busca en la ficha de ese médico el renglón de la empresa: Mutual, Sura, campaña,
+      prepagada o particular. Ecopetrol y Medplus = prepagada. Campaña: lo dice el contrato
+      facturado o la nota de la agenda.
+   3. Renglón en porcentaje → se aplica sobre los honorarios facturados de ese acto.
+      Renglón en pesos → se paga el valor.
+   4. Varios procedimientos en el acto → el renglón que los nombra juntos; lo que quede por
+      fuera se paga aparte solo si la ficha lo trae aparte para esa empresa; si no, va incluido.
+   5. Bono de lentes: tabla de lentes de la ficha (en campaña no hay bono).
+   6. Si la ficha no tiene el renglón, no se paga a ciegas: sale a decisiones.
+   Si algo se reparte entre médicos, se hace a mano. Noviembre y antes no se tocan. */
+(function(){
+  if(window.__fhActaV56) return; window.__fhActaV56 = true;
+  function N(s){ return String(s==null?'':s).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim(); }
+  function $(n){ try{ return Math.round(Number(n)||0).toLocaleString('es-CO'); }catch(e){ return String(n); } }
+  /* ---------- familias de procedimiento (lista visible de equivalencias) ---------- */
+  var FAM = [
+    ['RETINOBLASTOMA',/RETINOBLASTOMA/], ['EXAMEN BAJO ANESTESIA',/BAJO ANESTESIA/], ['TONOGRAFIA',/TONOGRAF/],
+    ['TRASPLANTE ENDOTELIAL',/ENDOTELIAL/], ['QUERATOPLASTIA',/QUERATOPLASTIA|TRASPLANTE DE CORNEA|INJERTO DE CORNEA/],
+    ['VITRECTOMIA ANTERIOR',/VITRECTOMIA (VIA )?ANTERIOR/], ['VITRECTOMIA',/VITRECTOMIA|VITREOLISIS/],
+    ['REPARACION RETINAL',/RETINOPEXIA|REPARACION DE LESION RETINAL|INDENTACION|IDENTACION|DESPRENDIMIENTO DE RETINA/],
+    ['LASER DE RETINA',/ABLACION DE LESION CORIO|FOTOCOAGULA|PANFOTO|ENDOLASER/], ['CICLOFOTOCOAGULACION',/CICLOFOTO|MICROPULSAD|CICLODESTRU/],
+    ['FACO',/FACO|CATARATA|CRISTALINO|EECC|EXTRACAPSULAR/], ['LENTE SECUNDARIO / FAQUICO',/IMPLANTE SECUNDARIO|INSERCION SECUNDARIA|LENTE FAQUICO|FAQUICO/],
+    ['PTERIGION',/PTERIGION/], ['BLEFAROPLASTIA SUPERIOR',/BLEFAROPLASTIA SUPERIOR|BLEFARO SUPERIOR/], ['BLEFAROPLASTIA INFERIOR',/BLEFAROPLASTIA INFERIOR|BLEFARO INFERIOR/], ['BLEFAROPLASTIA',/BLEFARO/],
+    ['PTOSIS',/PTOSIS/], ['TRABECULECTOMIA',/TRABECULECTOMIA/], ['TRABECULOPLASTIA',/TRABECULOPLASTIA/], ['IRIDECTOMIA',/IRIDECTOMIA/],
+    ['IRIDOTOMIA',/IRIDOTOMIA|IRIDITOMIA|IRIDOPLAST/], ['CAPSULOTOMIA',/CAPSULOTOMIA/], ['DISPOSITIVO / VALVULA',/DISPOSITIVO|VALVULA|ESCLEROPLASTIA/],
+    ['ESTRABISMO',/ESTRABISMO|REINSERCION|RETROINSERCION|RETROCESO|RESECCION DE MUSCULO|MUSCULOS? EXTRAOC/],
+    ['POMEDROL / TRIAMCINOLONA',/POMEDROL|TRIAMCINOLONA|ACETONIDO/], ['INTRAVITREA',/INTRAVITRE|ANTIANGIOGEN/], ['SUBCONJUNTIVAL',/SUBCONJUNTIVAL/], ['CHALAZION',/CHALAZION/],
+    ['SONDEO DE VIAS LAGRIMALES',/SONDEO/], ['PUNTO LAGRIMAL',/PUNTO LAGRIMAL/], ['CANALICULOS',/CANALICUL/], ['DACRIO / SACO LAGRIMAL',/DACRIO|SACO LAGRIMAL/], ['REFRACTIVA',/FOTORREFRACTIVA|LASIK|LASEK|\bPRK\b|REFRACTIV|ABLACION DE SUPERFICIE/],
+    ['TUMOR / LESION',/TUMOR|ESCISION|BIOPSIA|LESION DE PARPADO|LESION PALPEBRAL/], ['CUERPO EXTRAÑO',/CUERPO EXTRA/],
+    ['CROSSLINKING',/CROSS ?LINK|ENTRECRUZAMIENTO/], ['ANILLOS',/ANILLO/], ['EVISCERACION / ENUCLEACION',/EVISCERA|EVICERA|ENUCLEA/],
+    ['SUTURA',/SUTURA|RAFIA/], ['PARACENTESIS / LAVADO',/PARACENTESIS|LAVADO DE CAMARA/], ['RECUBRIMIENTO / INJERTO',/RECUBRIMIENTO|MEMBRANA AMNIO|INJERTO CONJUNTIVAL|AUTOINJERTO/],
+    ['ECTROPION / ENTROPION',/ECTROPION|ENTROPION|ESTROPION|CANTOPLAST|TRIQUIASIS/], ['TOXINA',/TOXINA/], ['PESTAÑAS',/PESTA/],
+    ['LUZ PULSADA',/LUZ PULSADA|FOTOBIOMOD/], ['ORBITA',/ORBITOTOMIA|ORBITA/]
+  ];
+  // el más específico gana: si está el hijo, el padre no cuenta como procedimiento aparte
+  var PADRE = {'TRASPLANTE ENDOTELIAL':'QUERATOPLASTIA', 'VITRECTOMIA ANTERIOR':'VITRECTOMIA', 'BLEFAROPLASTIA SUPERIOR':'BLEFAROPLASTIA', 'BLEFAROPLASTIA INFERIOR':'BLEFAROPLASTIA'};
+  // equivalencias: si el médico no tiene renglón con ese nombre, se usa el otro (lista visible)
+  var EQUIV = [['TONOGRAFIA','EXAMEN BAJO ANESTESIA'], ['TRASPLANTE ENDOTELIAL','QUERATOPLASTIA']];
+  window.FH_EQUIVALENCIAS = {familias:FAM.map(function(f){ return f[0]+' ← '+f[1].source; }), equivalencias:EQUIV.map(function(e){ return e[0]+' = '+e[1]; })};
+  var CAT = {
+    'OCULOPLASTIA':['BLEFAROPLASTIA SUPERIOR','BLEFAROPLASTIA INFERIOR','BLEFAROPLASTIA','PTOSIS','TUMOR / LESION','CHALAZION','ECTROPION / ENTROPION','SONDEO DE VIAS LAGRIMALES','PUNTO LAGRIMAL','CANALICULOS','DACRIO / SACO LAGRIMAL','EVISCERACION / ENUCLEACION','ORBITA','PESTAÑAS','SUTURA'],
+    'RETINA':['VITRECTOMIA','REPARACION RETINAL','LASER DE RETINA'],
+    'SEGMENTO ANTERIOR':['FACO','PTERIGION','CAPSULOTOMIA','IRIDOTOMIA','VITRECTOMIA ANTERIOR','LENTE SECUNDARIO / FAQUICO','RECUBRIMIENTO / INJERTO','SUTURA','CUERPO EXTRAÑO','PARACENTESIS / LAVADO']
+  };
+  function familias(txt){
+    var t=N(txt), s={};
+    FAM.forEach(function(f){ if(f[1].test(t)) s[f[0]]=1; });
+    Object.keys(PADRE).forEach(function(h){ if(s[h]) delete s[PADRE[h]]; });
+    if(s['POMEDROL / TRIAMCINOLONA']) delete s['INTRAVITREA'];
+    return s;
+  }
+  function keys(o){ return Object.keys(o); }
+  /* ---------- empresa ---------- */
+  function grupoActo(emp, nota){
+    var E=N(emp), O=N(nota);
+    if(/CAMP/.test(E) || /CAMPA/.test(O)) return {g:'CAMP', n:'campaña'};
+    if(/PARTICULAR/.test(E)) return {g:'PART', n:'particular'};
+    if(/MUTUAL/.test(E)) return {g:'M', n:'Mutual'};
+    if(/SURA/.test(E) && /EPS|PAC|COMPLEMENT/.test(E)) return {g:'S', n:'EPS Sura'};
+    if(/ECOPETROL/.test(E)) return {g:'P', sub:'ECOP', n:'prepagada (Ecopetrol)'};
+    if(/MED ?PLUS/.test(E)) return {g:'P', sub:'MEDP', n:'prepagada (Medplus)'};
+    if(/SALUD TOTAL/.test(E)) return {g:'P', n:'Salud Total (como prepagada, orden del administrador 23/12)'};
+    if(/COLSANITAS|SANITAS|ALLIANZ|COLMEDICA|SURAMERICANA|SEGUROS|AXA|COLPATRIA|COOMEVA|BOLIVAR|MAPFRE|LIBERTY|PREPAGAD|POLIZA|PLAN COMPLEMENTARIO/.test(E)) return {g:'P', n:'prepagada'};
+    return {g:'OTRA', n:'otra entidad ('+String(emp||'').slice(0,30)+')'};
+  }
+  function gruposFila(e){
+    var E=N(e), s={};
+    if(/TODAS/.test(E)) { s['*']=1; return s; }
+    if(/MUTUAL/.test(E)) s.M=1;
+    if(/SURA/.test(E) && /EPS|PAC|COMPLEMENT/.test(E) || /PLAN COMPLEMENTARIO SURA/.test(E)) s.S=1;
+    if(/CAMPA/.test(E)) s.CAMP=1;
+    if(/PARTICULAR/.test(E)) s.PART=1;
+    if(/PREPAGAD|ENTIDADES/.test(E)) s.P=1;
+    if(/ECOPETROL/.test(E)) s.ECOP=1;
+    if(/MED ?PLUS/.test(E)) s.MEDP=1;
+    return s;
+  }
+  function sirve(fila, G){ var s=fila.gs; if(s['*']) return G.g!=='OTRA' || true; if(s[G.g]) return true; if(G.sub && s[G.sub]) return true; return false; }
+  /* ---------- renglones de la ficha ---------- */
+  var NO_CIR = /CONSULTA|JORNADA|LECTURA|CAMPOS? VISUAL|ECOGRAF|TOPOGRAF|BIOMETR|CONTROL MIOPIA|EVALUACION|RUBRO|PAQUETE|POST|REVISION|BONIFICACION|COMITE|VALOR TOTAL|HORARIO|ATENDID|COORDINACION/;
+  var CACHE = {};
+  function docDe(h){
+    var F=window.__FH && window.__FH.docs; if(!F) return null; var n=N(h);
+    for(var i=0;i<F.length;i++){ var d=F[i], k=N(d.hoja||d.id); if(k===n || k.indexOf(n)===0 || n.indexOf(k)===0) return d.retirado? null : d; }
+    return null;
+  }
+  function filasDoc(d){
+    var out=[];
+    (d.tarifas||[]).forEach(function(t,i){
+      var v=Number(t.valor); if(t.valor===null || t.valor==='' || !isFinite(v) || v<=0) return;
+      var srv=String(t.servicio||''), tipo=String(t.tipo||''), txt=N(srv+' '+tipo);
+      if(NO_CIR.test(N(srv)) && !/CIRUG/.test(N(srv))) return;
+      if(/PAQUETE|RUBRO/.test(txt)) return;
+      var opt={}, req;
+      var m=txt.match(/CON O SIN (.*)$/); var base=txt;
+      if(m){ opt=familias(m[1]); base=txt.slice(0, m.index); }
+      var m2=base.match(/\(INCLUYE ([^)]*)\)/); if(m2){ var o2=familias(m2[1]); keys(o2).forEach(function(k){ opt[k]=1; }); base=base.replace(m2[0],' '); }
+      var segundo=/SEGUNDO PROCEDIMIENTO/.test(txt), ctxSeg=null;
+      if(segundo){ var mm=txt.match(/SEGUNDO PROCEDIMIENTO EN UNA CIRUGIA DE (.*)$/); ctxSeg = mm ? familias(mm[1]) : {}; if(mm && /RETINA/.test(mm[1])) CAT.RETINA.forEach(function(k){ ctxSeg[k]=1; }); base=base.replace(/COMO SEGUNDO PROCEDIMIENTO.*$/,''); }
+      req=familias(base);
+      keys(opt).forEach(function(k){ delete req[k]; });
+      var generico=null;
+      if(!keys(req).length){
+        if(/OCULOPLAST/.test(txt)) generico='OCULOPLASTIA';
+        else if(/RETINA/.test(txt) && /CIRUG/.test(txt)) generico='RETINA';
+        else if(/SEG\.? ?ANTERIOR|SEGMENTO ANTERIOR/.test(txt)) generico='SEGMENTO ANTERIOR';
+        else if(/CIRUG|PROCEDIMIENTOS QUIRURGICOS/.test(txt)) generico='TODAS';
+        else return;   // renglón sin procedimiento reconocible: no es de cirugía
+      }
+      var lat = /UNILATERAL.{0,4}(Y|O|\/).{0,4}BILATERAL|TODAS/.test(N(tipo)) ? 'any' : (/BILATERAL|AMBOS OJOS/.test(txt) ? 'bil' : (/UNILATERAL|UN OJO/.test(txt) ? 'uni' : 'any'));
+      var origen = /PACIENTES? DE LA DRA|PACIENTES DEL DR|\(PACIENTES DE LA/.test(N(srv+' '+t.empresa)) ? 'medico' : (/EBENEZER/.test(N(srv+' '+t.empresa)) ? 'ebenezer' : '');
+      var todasCat = (/TODAS/.test(txt) && keys(req).some(function(k){ return CAT.RETINA.indexOf(k)>=0; })) ? 'RETINA' : null;
+      out.push({todasCat:todasCat, i:i, srv:srv, tipo:tipo, emp:String(t.empresa||''), v:v, pct:(v<=1), obs:String(t.obs||''), gs:gruposFila(t.empresa),
+                req:req, opt:opt, segundo:segundo, ctxSeg:ctxSeg, generico:generico, lat:lat, origen:origen,
+                escala:/ESCALA|APLICACIONES/.test(txt), base:String(t.base||'honorarios')});
+    });
+    return out;
+  }
+  function filasDe(h){
+    var d=docDe(h); if(!d) return null;
+    var ck=h+'|'+(window.__FH.cargadaEl||''); if(CACHE[ck]) return CACHE[ck];
+    var out=filasDoc(d);
+    // contrato Mutual por referencia (ficha de Iván → Gerardo/Harold; Ricardo → Jaysi/Milena/Liliana):
+    // en Mutual se liquida con los valores de esos médicos, salvo lo que su propia ficha ya trae
+    var ref=(d.refContrato && d.refContrato.MUTUAL) || [];
+    ref.forEach(function(otro){
+      var d2=docDe(otro); if(!d2) return;
+      filasDoc(d2).forEach(function(f){
+        if(!f.gs.M) return;
+        if(out.some(function(x){ return x.gs.M && N(x.srv)===N(f.srv) && N(x.tipo)===N(f.tipo); })) return;
+        var c=Object.assign({}, f); c.gs={M:1}; c.obs='Valor del contrato Mutual (ficha de '+(d2.hoja||otro)+'). '+(f.obs||''); c.emp='MUTUAL SER (ficha de '+String(d2.hoja||otro).trim()+')';
+        out.push(c);
+      });
+    });
+    CACHE[ck]=out; return out;
+  }
+  function nombreFila(f){ return (f.srv+(f.tipo?' · '+f.tipo:'')+' · '+f.emp).replace(/\s+/g,' ').slice(0,90); }
+  function cubre(f, actF){ // qué familias del acto cubre el renglón (null si no aplica)
+    if(f.generico){
+      var cat = f.generico==='TODAS' ? keys(actF) : (CAT[f.generico]||[]).filter(function(k){ return actF[k]; });
+      return cat.length ? cat : null;
+    }
+    var rq=keys(f.req), c=[];
+    for(var i=0;i<rq.length;i++){
+      var k=rq[i];
+      if(actF[k]) { c.push(k); continue; }
+      if(k==='BLEFAROPLASTIA'){ var h=['BLEFAROPLASTIA SUPERIOR','BLEFAROPLASTIA INFERIOR'].filter(function(x){ return actF[x] && c.indexOf(x)<0; }); if(h.length){ c.push(h[0]); continue; } }
+      return null;
+    }
+    keys(f.opt).forEach(function(k){ if(actF[k] && c.indexOf(k)<0) c.push(k); });
+    if(f.todasCat) CAT[f.todasCat].forEach(function(k){ if(actF[k] && c.indexOf(k)<0) c.push(k); });
+    return c;
+  }
+  function elegirLat(fs, bil){
+    var orden = bil ? ['bil','any'] : ['uni','any'];
+    for(var o=0;o<orden.length;o++){ var x=fs.filter(function(f){ return f.lat===orden[o]; }); if(x.length) return x; }
+    return [];
+  }
+  /* ---------- el acto ---------- */
+  window.__fhCamp = window.__fhCamp || new Set();
+  window.__fhDecisiones = window.__fhDecisiones || [];
+  function liquidar(h, actTxt, G, bil, honor, nota, todo){
+    var filas=filasDe(h);
+    if(!filas) return {pago:0, regla:'SIN FICHA: el médico no tiene ficha activa — decidir', decidir:true};
+    var actF=familias(actTxt);
+    if(!keys(actF).length) return {pago:0, regla:'La ficha no reconoce el procedimiento «'+String(actTxt).slice(0,60)+'» — decidir', decidir:true};
+    var cand=filas.filter(function(f){ return sirve(f,G) && !f.segundo; });
+    // origen del paciente: si la ficha distingue, se toma el del médico solo cuando la agenda dice paciente externo/propio
+    var propio=/EXTERNO|PACIENTE DE LA DRA|PACIENTE DEL DR|PROPIO/.test(N(nota));
+    if(cand.some(function(f){ return f.origen; })) cand=cand.filter(function(f){ return !f.origen || f.origen===(propio?'medico':'ebenezer'); });
+    // equivalencias: solo si el médico no tiene un renglón con ese nombre
+    EQUIV.forEach(function(e){ if(actF[e[0]] && !cand.some(function(f){ return f.req[e[0]] || f.opt[e[0]]; }) && cand.some(function(f){ return f.req[e[1]]; })){ delete actF[e[0]]; actF[e[1]]=1; } });
+    var esp=cand.filter(function(f){ return !f.generico; });
+    // 1) mejor combinación de renglones específicos (hasta 3) que cubran el acto
+    var opciones=[];
+    esp.forEach(function(f){ var c=cubre(f,actF); if(c && c.length) opciones.push({f:f, c:c}); });
+    var mejor=null;
+    function probar(sel, usados){
+      var cov=0; sel.forEach(function(x){ cov+=x.c.length; });
+      if(sel.length){
+        var sc=[cov, -sel.length, sel[0].c.length];
+        if(!mejor || sc[0]>mejor.sc[0] || (sc[0]===mejor.sc[0] && (sc[1]>mejor.sc[1] || (sc[1]===mejor.sc[1] && sc[2]>mejor.sc[2])))) mejor={sel:sel.slice(), sc:sc};
+        else if(mejor && sc[0]===mejor.sc[0] && sc[1]===mejor.sc[1] && sc[2]===mejor.sc[2]) (mejor.empates=mejor.empates||[]).push(sel.slice());
+      }
+      if(sel.length>=3) return;
+      opciones.forEach(function(o){
+        if(sel.indexOf(o)>=0) return;
+        if(o.c.some(function(k){ return usados[k]; })) return;
+        var u=Object.assign({}, usados); o.c.forEach(function(k){ u[k]=1; });
+        probar(sel.concat([o]), u);
+      });
+    }
+    probar([], {});
+    var usadosF={}, partes=[];
+    if(mejor){ mejor.sel.forEach(function(x){ x.c.forEach(function(k){ usadosF[k]=1; }); partes.push(x); }); }
+    else {
+      // 2) sin renglón específico: renglón general de la ficha (cirugías, oculoplastia, retina…)
+      var gen=cand.filter(function(f){ return f.generico; }).map(function(f){ return {f:f, c:cubre(f,actF)}; }).filter(function(x){ return x.c; });
+      if(gen.length){ gen.sort(function(a,b){ return (a.f.generico==='TODAS'?1:0)-(b.f.generico==='TODAS'?1:0); }); partes.push({f:gen[0].f, c:keys(actF)}); keys(actF).forEach(function(k){ usadosF[k]=1; }); }
+    }
+    if(!partes.length) return {pago:0, regla:'Sin renglón en la ficha para '+keys(actF).join(' + ')+' ('+G.n+') — decidir', decidir:true};
+    // 3) lo que quedó por fuera: aparte solo si la ficha lo trae aparte (incluye «como segundo procedimiento»)
+    var resto=keys(actF).filter(function(k){ return !usadosF[k]; }), incluidos=[];
+    resto.forEach(function(k){
+      var seg=filas.filter(function(f){ return sirve(f,G) && f.segundo && f.req[k] && keys(f.ctxSeg||{}).some(function(c){ return usadosF[c]; }); });
+      var ap = seg.length ? seg : esp.filter(function(f){ return keys(f.req).length===1 && f.req[k]; });
+      if(ap.length){ partes.push({f:ap[0], c:[k], aparte:true}); usadosF[k]=1; }
+      else incluidos.push(k);
+    });
+    // 4) valores: lateralidad y ambigüedad por parte
+    var pago=0, txt=[], hayPct=false, baseHon=honor.reduce(function(s,r){ return s+(r.t||0); },0), decidir=false;
+    for(var p=0;p<partes.length;p++){
+      var P=partes[p];
+      var mismos=cand.concat(P.f.segundo?[P.f]:[]).filter(function(f){ return f.srv===P.f.srv || (!f.generico && JSON.stringify(keys(f.req).sort())===JSON.stringify(keys(P.f.req).sort()) && JSON.stringify(keys(f.opt).sort())===JSON.stringify(keys(P.f.opt).sort()) && f.segundo===P.f.segundo); });
+      if(G.g==='M' && mismos.some(function(f){ return f.escala; })) return null;   // escala mensual del contrato: la calcula la regla mensual
+      var porLado = (mismos.length && mismos.every(function(f){ return f.pct; })) ? mismos : elegirLat(mismos, bil);
+      var factor=1;
+      // regla de la ficha: ambos ojos = 1,75 veces un ojo (Sergina «ablación bilateral $66.675», Óscar y Milena «segundo ojo 75%»)
+      if(!porLado.length && bil){ var uni=mismos.filter(function(f){ return f.lat==='uni' && !f.pct; }); if(uni.length){ porLado=uni; factor=1.75; } }
+      if(!porLado.length){ decidir=true; txt.push(nombreFila(P.f)+': la ficha no trae '+(bil?'ambos ojos':'un ojo')+' — decidir'); continue; }
+      var vals={}; porLado.forEach(function(f){ vals[f.v]=f; }); var vs=keys(vals);
+      if(vs.length>1){ decidir=true; txt.push('Varios valores en la ficha para '+P.c.join(' + ')+' ('+vs.map(function(v){ return Number(v)<=1? Math.round(v*100)+'%' : '$'+$(v); }).join(' / ')+') — decidir'); continue; }
+      var f=vals[vs[0]];
+      if(f.escala && G.g==='M') return null;   // escala mensual del contrato: la calcula la regla mensual
+      if(f.pct){
+        if(hayPct){ txt.push(nombreFila(f)+': ya incluido en el porcentaje del acto'); continue; }
+        hayPct=true;
+        var sobreHon = !/FACTURADO|ENTIDAD|PARTICULAR/.test(N(f.base));
+        var baseX = sobreHon ? baseHon : (todo||[]).reduce(function(s2,r){ return s2+(r.t||0); },0);
+        var nomBase = sobreHon ? 'honorarios' : (/ENTIDAD/.test(N(f.base))?'lo que paga la entidad':(/PARTICULAR/.test(N(f.base))?'la tarifa particular':'lo facturado'));
+        var nota40='';
+        // regla del administrador: si la factura no separa los honorarios, los honorarios son el 40% del total facturado del acto
+        if(!baseX && sobreHon){ var totX=(todo||[]).reduce(function(s2,r){ return s2+(r.t||0); },0); if(totX){ baseX=Math.round(0.4*totX); nota40=' (la factura no separa honorarios: 40% de $'+$(totX)+')'; } }
+        if(!baseX){ decidir=true; txt.push(nombreFila(f)+' = '+Math.round(f.v*100)+'% de '+nomBase+', pero la factura no '+(sobreHon?'separa los honorarios':'trae el valor')+' — decidir'); continue; }
+        var vv=Math.round(f.v*baseX); pago+=vv; txt.push('Ficha: '+nombreFila(f)+' = '+Math.round(f.v*100)+'% de '+nomBase+' ($'+$(baseX)+')'+nota40+' → $'+$(vv));
+      } else { var vf=Math.round(f.v*factor); pago+=vf; txt.push('Ficha: '+nombreFila(f)+(P.aparte?' (aparte)':'')+(factor!==1?' · ambos ojos = 1,75 × $'+$(f.v):'')+' → $'+$(vf)); }
+    }
+    if(incluidos.length) txt.push('Incluido en el acto (la ficha no lo trae aparte): '+incluidos.join(', '));
+    return {pago:decidir?0:pago, regla:txt.join(' · ')+(decidir?' · NO SE PAGA HASTA DECIDIR':''), decidir:decidir};
+  }
+  function honDe(lista, h, fecha, usadas){
+    return (lista||[]).filter(function(r){ return !/ANESTESI/.test(N(r.d)+' '+N(r.sv)) && String(r.f||'').slice(0,10)===fecha && (typeof mHojaDe!=='function' || mHojaDe(r.m)===h) && !(usadas && usadas.has(r.fa+'|'+r.d+'|'+r.t)); });
+  }
+  function bilateral(txt, procs){
+    var T=N(txt);
+    // manda lo facturado: dos cobros del mismo procedimiento (derechos de sala) = ambos ojos
+    var q={}, hay=false; (procs||[]).forEach(function(r){ if(!/CIRUG|DERECHOS DE SALA/.test(N(r.sv))) return; hay=true; var k=N(r.d); q[k]=(q[k]||0)+(r.q||1); });
+    if(hay) return Object.keys(q).some(function(k){ return q[k]>=2; }) || /BILATERAL|AMBOS OJOS/.test(N((procs||[]).map(function(r){ return r.d; }).join(' ')));
+    if(/AMBOS OJOS|BILATERAL/.test(T)) return true;
+    return false;
+  }
+  function esRetinoblastoma(rows){ return (rows||[]).some(function(r){ var dx=N((r._src&&r._src.dx)||r.dx||''); return /^C69/.test(dx); }); }
+  function registrar(h, fecha, pac, R){
+    if(R && R.decidir) window.__fhDecisiones.push({med:h, fecha:fecha, pac:String(pac||'').slice(0,40), que:R.regla.slice(0,240)});
+  }
+  /* acto de la agenda */
+  var _txtDia = {};
+  window.fhActa = function(h, a, empA, C){
+    try{
+      if(!(window.fhActiva && window.fhActiva())) return null;
+      var kd=h+'|'+a.ced+'|'+a.fecha;
+      if(C.actoDia.has(kd)) return {pago:0, regla:'Incluido en el acto del mismo día (un paciente, un día, un médico = un acto)'};
+      if(!_txtDia.__per || _txtDia.__per!==C.actos){ _txtDia={__per:C.actos}; (C.actos||[]).forEach(function(x){ var k=(typeof mHojaDe==='function'?mHojaDe(x.cirujano):x.cirujano)+'|'+x.ced+'|'+x.fecha; _txtDia[k]=(_txtDia[k]||'')+' '+(x.proc||''); }); }
+      var actTxt=_txtDia[kd]||a.proc||'';
+      var procs0=honDe(C.idxProc[a.ced], h, a.fecha, null);
+      var honor=honDe(C.idxHon[a.ced], h, a.fecha, C.usadas).concat(procs0.filter(function(r){ return /HONORARIO/.test(N(r.sv)) && !C.usadas.has(r.fa+'|'+r.d+'|'+r.t); }));
+      var procs=procs0.filter(function(r){ return !/HONORARIO/.test(N(r.sv)); });
+      var nota=(a.obs||'')+' '+(a.proc||'');
+      var salas=procs.filter(function(r){ return /CIRUG|DERECHOS DE SALA/.test(N(r.sv)); });
+      // la factura parte el acto en empresas distintas (p. ej. prepagada + blefaroplastia inferior particular): cada parte con su renglón
+      var porG={}; honor.concat(salas).forEach(function(r){ var g=grupoActo(r.e+' '+(r.ct||''), nota); var k=g.g+(g.sub||''); (porG[k]=porG[k]||{G:g, hon:[], sal:[]})[/HONORARIO/.test(N(r.sv)+' '+N(r.d))?'hon':'sal'].push(r); });
+      var partesG=keys(porG);
+      var R;
+      if(partesG.length>1){
+        var tot=0, tx=[], dec=false;
+        for(var pi=0;pi<partesG.length;pi++){
+          var X=porG[partesG[pi]], txtX=X.sal.concat(X.hon).map(function(r){ return r.d; }).join(' ');
+          if(X.G.g==='CAMP') window.__fhCamp.add(a.ced+'|'+a.fecha);
+          var RX=liquidar(h, esRetinoblastoma(X.sal.concat(X.hon))?'RETINOBLASTOMA'+(bilateral('',X.sal)?' BILATERAL':''):txtX, X.G, bilateral(txtX, X.sal), X.hon, a.obs, X.sal.concat(X.hon));
+          if(RX===null) return null;
+          tot+=RX.pago; dec=dec||RX.decidir; tx.push('['+X.G.n+'] '+RX.regla);
+        }
+        R={pago:dec?0:tot, regla:'Factura en '+partesG.length+' empresas: '+tx.join(' || '), decidir:dec};
+        var G={n:'varias empresas'};
+      } else {
+        var factEmp=(honor[0]||procs[0]) ? ((honor[0]||procs[0]).e+' '+((honor[0]||procs[0]).ct||'')) : empA;
+        var G=grupoActo(factEmp, nota);
+        if(G.g==='CAMP') window.__fhCamp.add(a.ced+'|'+a.fecha);
+        actTxt=actTxt+' '+salas.map(function(r){ return r.d; }).join(' ');
+        if(esRetinoblastoma(honor.concat(procs))) actTxt='RETINOBLASTOMA '+(bilateral(a.proc, salas.filter(function(r){ return /RETINAL|RETINO|VITRECT/.test(N(r.d)); }))?'BILATERAL':'');
+        var bil=bilateral(actTxt+' '+(a.proc||''), salas);
+        R=liquidar(h, actTxt, G, bil, honor, a.obs, salas.concat(honor));
+        if(R===null) return null;
+      }
+      C.actoDia.add(kd);
+      honor.forEach(function(r){ C.usadas.add(r.fa+'|'+r.d+'|'+r.t); });
+      R.regla=R.regla+' ['+G.n+']';
+      registrar(h, a.fecha, a.pac, R);
+      return R;
+    }catch(e){ return {pago:0, regla:'Error leyendo la ficha: '+(e&&e.message||e)+' — decidir', decidir:true}; }
+  };
+  /* cirugía del informe sin acto en la agenda */
+  var _hecho1b = {};
+  window.fhActa1b = function(h, r, C){
+    try{
+      if(!(window.fhActiva && window.fhActiva())) return null;
+      var ced=((r.p||'').match(/(\d{5,12})/)||[])[1]||r.p, f=String(r.f||'').slice(0,10), k=h+'|'+ced+'|'+f;
+      if(C.recs!==_hecho1b.__recs) _hecho1b={__recs:C.recs};
+      if(_hecho1b[k]) return {pago:0, regla:'Incluido en el acto del mismo día (un paciente, un día, un médico = un acto)'};
+      var filas=(C.recs||[]).filter(function(x){ return String(x.f||'').slice(0,10)===f && ((x.p||'').indexOf(ced)>=0) && (typeof mHojaDe!=='function' || mHojaDe(x.m)===h) && (typeof esCirUf!=='function' || esCirUf(x)) && !(typeof esLente==='function' && esLente(x)); });
+      var honor=filas.filter(function(x){ return /HONORARIO/i.test(x.d||'') && !/ANESTESI/i.test((x.d||'')+' '+(x.sv||'')); });
+      var procs=filas.filter(function(x){ return !/HONORARIO/i.test(x.d||''); });
+      var actTxt=filas.map(function(x){ return x.d; }).join(' ');
+      var G=grupoActo(r.e+' '+(r.ct||''), '');
+      if(G.g==='CAMP') window.__fhCamp.add(ced+'|'+f);
+      if(esRetinoblastoma(filas)) actTxt='RETINOBLASTOMA'+(bilateral('', procs)?' BILATERAL':'');
+      var R=liquidar(h, actTxt, G, bilateral(actTxt, procs), honor, '', filas);
+      if(R===null) return null;
+      _hecho1b[k]=true;
+      R.regla=R.regla+' ['+G.n+']';
+      registrar(h, f, r.p, R);
+      return R;
+    }catch(e){ return null; }
+  };
+  window.fhLeerFicha = function(h){ return filasDe(h); };
 })();
 </script>
 
