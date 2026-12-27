@@ -11179,6 +11179,7 @@ document.getElementById('btnCalc').addEventListener('click', ()=>{
       const _agItem = ORIGEN_AG[h+'|'+fx.fecha+'|'+fx.pac] || '';
       const _clasificarTipoSrv = (f) => {
         if(_esJorORubro) return _rgClean;
+        if(/^CONSULTA INCUMPLIDA/.test(mNorm(f.det||''))) return 'Consultas incumplidas';
         const d = mNorm((f.det||'')+' '+(f.regla||''));
         if(/BONIFICACION|LENTE INTRAOCULAR|\bLIO\b|PANOPTIX|VIVITY|EYECRYL|OPTIFLEX/.test(d) && !/FACO|CATARATA|EXTRACAPSULAR/.test(mNorm(f.det||''))) return 'Bonificación de lentes intraoculares';
         if(/CONSULTA|VALORACION/.test(mNorm(f.det||''))){
@@ -21531,7 +21532,7 @@ try{
   /* Un acuerdo, un rubro o una jornada va SIEMPRE al cajón 4, aunque el texto diga
      «consultas». «Acuerdo: 25 CONSULTAS COBRABLES INCUMPLIDAS» no son consultas
      atendidas: es plata pactada. Por eso esta prueba va de primera. */
-  var RE_RUBRO = /^ACUERDO\b|\bRUBRO\b|PAQUETE MENSUAL|\bJORNADA|BONIFICACION|^AJUSTE|^MENOS\b|COORDINACION|DISPONIBILIDAD/;
+  var RE_RUBRO = /^ACUERDO\b|\bRUBRO\b|PAQUETE MENSUAL|\bJORNADA|BONIFICACION|^AJUSTE|^MENOS\b|COORDINACION|DISPONIBILIDAD|INCUMPLID/;
   var RE_CONS  = /CONSULTA|VALORACION/;
   var RE_AYU   = /TOMOGRAF|OCT|TOPOGRAF|CAMPOS? VISUAL|CAMPIMETR|ECOGRAF|BIOMETR|ANGIOGRAF|FOTOGRAF|PAQUIMETR|MICROSCOP|GONIO|LECTURA|TONOGRAF|TONOMETR|ESTUDIO|PRUEBA|POTENCIAL|ELECTRO|SIRIUS|PENTACAM|RETINOGRAF/;
   var RE_CIR   = /CIRUG|FACO|LIO|VITRECT|PTERIG|BLEFARO|CAPSULOTOM|IRIDOTOM|EXTRACCION|RESECCION|SONDEO|PARACENTESIS|ESTRABISMO|TRABECUL|FOTOCOAGULA|LASER|INTRAVITRE|CHALAZION|ENUCLEA|PLASTIA|INYECCION|IMPLANTE|ABLACION|REPARACION|DRENAJE|BIOPSIA|CRIOTERAPIA|QUERATO/;
@@ -23037,7 +23038,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-27 · 59';
+  var VER = '2026-12-27 · 60';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
