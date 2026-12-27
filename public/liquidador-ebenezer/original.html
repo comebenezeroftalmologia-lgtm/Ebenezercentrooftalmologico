@@ -9279,6 +9279,8 @@ function liquidarV4(recs, actos, actosAll){
       M.filas.push({fuente:'cirugia',fecha:r.f,pac:r.p,det:r.d,emp:r.e,t:r.t,fa:r.fa,pago:v,regla:rg}); }
   }
   try{ if(typeof window.fhIncumplidas==='function') window.fhIncumplidas(get, recs); }catch(e){}
+  try{ if(typeof window.fhRevisar==='function') window.fhRevisar(R); }catch(e){}
+  try{ if(typeof window.fhCompararCirugia==='function') setTimeout(window.fhCompararCirugia, 50); }catch(e){}
   return R;
 }
 
@@ -23038,7 +23040,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-27 · 60';
+  var VER = '2026-12-27 · 61';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24289,6 +24291,139 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     }catch(e){ return null; }
   };
   window.fhLeerFicha = function(h){ return filasDe(h); };
+  /* ===== v61 · EL LIQUIDADOR SE REVISA SOLO (27/12/2026) =====
+     Orden del administrador: «que el sistema sea robusto», sin tener que comparar a mano.
+     Después de liquidar, cada pago se revisa contra la ficha del médico: el valor pagado debe
+     ser un valor de su ficha (o de la ficha que su contrato le asigna), un porcentaje de su
+     ficha sobre lo facturado, o un renglón que cita la ficha. Lo que no cumpla queda a la vista
+     en la tarjeta del médico como punto pendiente. No cambia ningún valor: vigila. Si mañana se
+     cambia la ficha y el programa no la sigue, ese mismo día sale el aviso. */
+  var REV_CACHE = {};
+  function revNums(h){
+    var ck=h+'|'+((window.__FH && window.__FH.cargadaEl)||''); if(REV_CACHE[ck]) return REV_CACHE[ck];
+    var d=docDe(h); if(!d) return (REV_CACHE[ck]=null);
+    var V={}, P=[];
+    function add(x){ x=Number(x); if(!isFinite(x) || x<=0) return; if(x<=1) { if(P.indexOf(x)<0) P.push(x); } else V[Math.round(x)]=1; }
+    function texto(t){ var m=String(t||'').match(/\d{1,3}(?:[.,]\d{3})+/g); if(m) m.forEach(function(n){ add(n.replace(/[.,]/g,'')); }); }
+    function deDoc(dd){
+      (dd.tarifas||[]).forEach(function(t){ Object.keys(t).forEach(function(k){ if(k!=='cantidad' && typeof t[k]==='number') add(t[k]); }); texto(t.obs); texto(t.tipo); texto(t.servicio); });
+      (dd.lentes||[]).forEach(function(t){ Object.keys(t).forEach(function(k){ if(typeof t[k]==='number') add(t[k]); }); });
+      (dd.observaciones||[]).concat(dd.notas||[]).forEach(texto);
+    }
+    deDoc(d);
+    var rc=d.refContrato||{};
+    Object.keys(rc).forEach(function(k){ (rc[k]||[]).forEach(function(nom){ var o=docDe(nom); if(o) deDoc(o); }); });
+    return (REV_CACHE[ck]={V:V, P:P});
+  }
+  function revOk(fx, nm){
+    var v=Math.round(Number(fx.pago)||0); if(!(v>0)) return true;
+    var txt=String(fx.regla||'')+' '+String(fx.det||'')+' '+String(fx.obs||'');
+    if(/FICHA/i.test(String(fx.regla||''))) return true;                        // el renglón cita la ficha
+    var V=nm.V, P=nm.P;
+    if(V[v] || V[Math.round(v/1.75)] || (v%2===0 && V[v/2])) return true;      // valor de la ficha (un ojo, ambos ojos)
+    var bases=[]; if(Number(fx.t)>0) bases.push(Number(fx.t));
+    var ns=(txt.match(/\d{1,3}(?:[.,]\d{3})+/g)||[]).map(function(n){ return Number(n.replace(/[.,]/g,'')); });
+    ns.forEach(function(n){ if(n>0) bases.push(n); });
+    for(var i=0;i<P.length;i++) for(var j=0;j<bases.length;j++){ if(Math.abs(v-P[i]*bases[j])<=3 || Math.abs(v-P[i]*0.4*bases[j])<=3) return true; }
+    if(/SESION/.test(N(txt)) && (V[Math.round(v*3)] || V[Math.round(v*3)+1] || V[Math.round(v*3)-1])) return true;   // paquete de 3 sesiones
+    var agregado = fx.fuente==='mes' || fx.fuente==='anestesia' || !String(fx.fecha||'').trim();
+    if(agregado){
+      var enV=ns.filter(function(n){ return n>=5000; });
+      if(enV.length && enV.every(function(n){ return V[n]; })) return true;       // «N × $valor de la ficha»
+      for(var k in V){ var c=Number(k); if(c>=5000 && v%c===0 && v/c<=60) return true; }
+    }
+    return false;
+  }
+  window.fhRevisar = function(R){
+    try{
+      window.__fhRev={pagos:0, sin:0, lista:[]};
+      if(!(window.fhActiva && window.fhActiva())) return;
+      Object.keys(R||{}).forEach(function(h){
+        var M=R[h]; if(!M || !M.filas) return;
+        var nm=revNums(h); if(!nm) return;            // médico sin ficha: eso ya sale como decisión aparte
+        var porTag={};
+        M.filas.forEach(function(fx){
+          var v=Math.round(Number(fx.pago)||0); if(!(v>0)) return;
+          window.__fhRev.pagos++;
+          if(revOk(fx, nm)) return;
+          window.__fhRev.sin++;
+          var tag=(fx.fuente==='cirugia'||fx.fuente==='anestesia') ? '[CIR]' : ((typeof v4EmpG==='function' && v4EmpG(String(fx.emp||''))==='M') ? '[S2]' : '[S1]');
+          (porTag[tag]=porTag[tag]||[]).push(fx);
+          if(window.__fhRev.lista.length<300) window.__fhRev.lista.push({m:h, f:String(fx.fecha||'').slice(0,10), det:String(fx.det||'').slice(0,60), v:v, regla:String(fx.regla||'').slice(0,80)});
+        });
+        Object.keys(porTag).forEach(function(tag){
+          var L=porTag[tag], grupos={};
+          L.forEach(function(fx){ var k=String(fx.det||'').replace(/\s+/g,' ').trim().slice(0,45)+' a $ '+Math.round(fx.pago).toLocaleString('es-CO'); grupos[k]=(grupos[k]||0)+1; });
+          var partes=Object.keys(grupos).slice(0,4).map(function(k){ return grupos[k]+' × '+k; });
+          M.hallazgos.add(tag+'Revisión contra la ficha: '+L.length+' pago(s) con un valor que no está en la ficha de este médico — '+partes.join('; ')+(Object.keys(grupos).length>4?'; y otros':'')+'. Escriba ese renglón en la ficha o corrija el pago.');
+        });
+      });
+    }catch(e){ try{ console.error('revisar', e); }catch(_){} }
+  };
+
+  /* ===== v61 · CIRUGÍA: COMPARACIÓN CON SISMA (27/12/2026) =====
+     Orden del administrador: «lo que coincide ya debe quedar cargado y lo que no, que compare».
+     La base de cirugía que se carga se compara sola con la programación de SISMA, paciente por
+     día. Solo informa: no cambia lo que se paga. (Probado el 27/12: pagar directo con las filas
+     de SISMA da valores distintos, así que por ahora la base cargada sigue mandando.) */
+  var CX = window.__fhCx = {key:'', filas:null, cargando:false, error:'', res:null};
+  function mesesEntre(a,b){ var out=[], y=+a.slice(0,4), m=+a.slice(5,7), yf=+b.slice(0,4), mf=+b.slice(5,7); while(y<yf || (y===yf && m<=mf)){ out.push(y+'-'+('0'+m).slice(-2)); m++; if(m>12){ m=1; y++; } } return out; }
+  function soloDig(s){ return String(s||'').replace(/\D/g,''); }
+  function cxComparar(ini, fin){
+    var S=(CX.filas||[]).filter(function(x){ var f=String(x.f||'').slice(0,10); return f>=ini && f<=fin; });
+    var A=((typeof ACTOS!=='undefined' && ACTOS) || []).filter(function(x){ var f=String(x.fecha||'').slice(0,10); return f>=ini && f<=fin; });
+    var sS={}, sA={};
+    S.forEach(function(x){ var k=soloDig(x.ced)+'|'+String(x.f).slice(0,10); (sS[k]=sS[k]||[]).push(x); });
+    A.forEach(function(x){ var k=soloDig(x.ced)+'|'+String(x.fecha).slice(0,10); (sA[k]=sA[k]||[]).push(x); });
+    var at=function(L,c){ return L.some(function(x){ return /atendid/i.test(String(x[c]||'')); }); };
+    var res={sisma:S.length, base:A.length, coinciden:0, dif:[], soloSisma:[], soloBase:[]};
+    Object.keys(sS).forEach(function(k){
+      var s=sS[k][0];
+      if(!sA[k]){ if(at(sS[k],'est')) res.soloSisma.push({f:k.split('|')[1], pac:s.pac, cir:s.cir, proc:s.proc, que:'SISMA: atendida · no está en la base cargada'}); return; }
+      if(at(sS[k],'est')===at(sA[k],'estado')){ res.coinciden++; return; }
+      var ap='';
+      try{ var nv=(window.NOV && NOV.porCed && NOV.porCed[soloDig(s.ced)]||[]).filter(function(x){ return x.f===k.split('|')[1]; })[0]; if(nv) ap=' · apuntes: '+String(nv.est||'')+(nv.mot?' — '+String(nv.mot).slice(0,70):''); }catch(e){}
+      res.dif.push({f:k.split('|')[1], pac:s.pac, cir:s.cir, proc:s.proc, que:'SISMA: '+(at(sS[k],'est')?'atendida':'no atendida')+' · base: '+(at(sA[k],'estado')?'atendida':'no atendida')+ap});
+    });
+    Object.keys(sA).forEach(function(k){ if(!sS[k] && at(sA[k],'estado')){ var a=sA[k][0]; res.soloBase.push({f:k.split('|')[1], pac:a.pac, cir:a.cirujano, proc:a.proc, que:'Base: atendida · no está en SISMA'}); } });
+    return res;
+  }
+  function cxPintar(res){
+    try{
+      var st=document.getElementById('estStatus'); if(!st) return;
+      var box=document.getElementById('fhCmpCx'); if(!box){ box=document.createElement('div'); box.id='fhCmpCx'; box.style.cssText='margin-top:6px;font-size:12px;line-height:1.45'; st.parentNode.insertBefore(box, st.nextSibling); }
+      if(!res){ box.innerHTML=''; return; }
+      var E=function(t){ return String(t==null?'':t).replace(/[&<>"]/g,function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]; }); };
+      var todo=res.dif.concat(res.soloSisma, res.soloBase).sort(function(a,b){ return a.f<b.f?-1:1; });
+      var h='<b>Comparación con SISMA</b>: '+res.coinciden+' pacientes coinciden';
+      h+= todo.length ? ' · <b>'+todo.length+' para revisar</b>' : ' · sin diferencias';
+      if(todo.length){
+        h+='<details style="margin-top:4px"><summary>Ver las diferencias</summary><table style="width:100%;border-collapse:collapse;margin-top:4px">';
+        todo.slice(0,200).forEach(function(x){ h+='<tr><td style="padding:2px 6px;white-space:nowrap">'+E(x.f)+'</td><td style="padding:2px 6px">'+E(x.pac)+'</td><td style="padding:2px 6px">'+E(String(x.cir||'').split(' ').slice(0,2).join(' '))+'</td><td style="padding:2px 6px">'+E(String(x.proc||'').slice(0,60))+'</td><td style="padding:2px 6px">'+E(x.que)+'</td></tr>'; });
+        h+='</table><div style="margin-top:4px">Cuando SISMA dice «atendida» y los apuntes del equipo dicen «cancelada», manda el apunte: no se paga.</div></details>';
+      }
+      box.innerHTML=h;
+    }catch(e){}
+  }
+  window.fhCompararCirugia = function(){
+    try{
+      if(!(window.fhActiva && window.fhActiva())) return;
+      var rg=window.__fhRango; if(!rg || !rg[0] || !rg[1]) return;
+      if(!((typeof ACTOS!=='undefined' && ACTOS) || []).length) return;
+      var ini=ymd(rg[0]), fin=ymd(rg[1]), key=ini+'|'+fin;
+      if(CX.key===key && CX.filas){ CX.res=cxComparar(ini, fin); cxPintar(CX.res); return; }
+      if(CX.key===key && (CX.cargando || CX.error)) return;
+      CX.key=key; CX.filas=null; CX.error=''; CX.cargando=true; CX.res=null;
+      if(window.__FH_CX_TEST){ CX.filas=window.__FH_CX_TEST; CX.cargando=false; CX.res=cxComparar(ini, fin); cxPintar(CX.res); return; }
+      var todas=[];
+      Promise.all(mesesEntre(ini, fin).map(function(m){
+        return fetch('/api/cirugia/sisma?mes='+m, {cache:'no-store', credentials:'same-origin'}).then(function(r){ return r.json(); })
+          .then(function(j){ if(!j || !j.ok) throw new Error((j && j.error) || 'sin respuesta'); todas=todas.concat(j.filas||[]); });
+      })).then(function(){ CX.cargando=false; if(CX.key!==key) return; CX.filas=todas; CX.res=cxComparar(ini, fin); cxPintar(CX.res); })
+        .catch(function(e){ CX.cargando=false; CX.error=String((e && e.message) || e).slice(0,90); });
+    }catch(e){}
+  };
+
   /* ===== v59 · CONSULTAS INCUMPLIDAS: SALEN DE LAS CITAS DE SISMA (27/12/2026) =====
      Órdenes del administrador: «¿por qué cargar si hay una API?», «solo con los médicos que
      aplique, eso no es para todos», y debe poder quitar las que no correspondan.
