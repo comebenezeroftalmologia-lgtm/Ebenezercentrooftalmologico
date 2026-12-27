@@ -9278,6 +9278,7 @@ function liquidarV4(recs, actos, actosAll){
     if(v){ const M=get(h), g=v4EmpG(r.e+' '+r.ct); M[g==='M'?'M':'P']+=v;
       M.filas.push({fuente:'cirugia',fecha:r.f,pac:r.p,det:r.d,emp:r.e,t:r.t,fa:r.fa,pago:v,regla:rg}); }
   }
+  try{ if(typeof window.fhIncumplidas==='function') window.fhIncumplidas(get, recs); }catch(e){}
   return R;
 }
 
@@ -11073,6 +11074,7 @@ document.getElementById('btnCalc').addEventListener('click', ()=>{
   const actos = actosPeriodo.filter(a=>a.estado==='Atendida');
 
   // 3) motor v4: ficha técnica + reglas mensuales + cirugía por acto + anestesia + posquirúrgicos
+  try{ window.__fhRango=[fechaInicio, fechaFin]; }catch(e){ window.__fhRango=null; }
   const R = liquidarV4(recs, actos, actosPeriodo);
 
   // 4) agrupar para el tablero (con filtro de sede a nivel de fila)
@@ -23035,7 +23037,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-27 · 58';
+  var VER = '2026-12-27 · 59';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24286,6 +24288,100 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     }catch(e){ return null; }
   };
   window.fhLeerFicha = function(h){ return filasDe(h); };
+  /* ===== v59 · CONSULTAS INCUMPLIDAS: SALEN DE LAS CITAS DE SISMA (27/12/2026) =====
+     Órdenes del administrador: «¿por qué cargar si hay una API?», «solo con los médicos que
+     aplique, eso no es para todos», y debe poder quitar las que no correspondan.
+     - Aplica solo al médico cuya FICHA tiene un renglón de consultas INCUMPLIDAS (hoy, Alfredo
+       Ramírez). El valor y las empresas salen de ese renglón. Nada está escrito por nombre.
+     - Incumplida = cita del corte, de un día ya pasado, que SISMA no tiene como Atendida,
+       de consulta de primera vez o control (no «no cobro», posquirúrgico, pauta ni entrega de
+       resultados), y cuyo paciente no aparece ese día con ese médico en el informe.
+     - Cada una sale con fecha, paciente y empresa, como un renglón más: se puede dejar en $0
+       con el lápiz (pide motivo, queda firmado y se respeta al recalcular). */
+  function incRenglon(h){
+    try{
+      var d=docDe(h); if(!d) return null;
+      var T=d.tarifas||[];
+      for(var i=0;i<T.length;i++){
+        var t=T[i], v=Number(t.valor); if(!(v>0)) continue;
+        if(/INCUMPLID/.test(N(String(t.servicio||'')+' '+String(t.tipo||'')))) return {v:Math.round(v), emp:N(t.empresa||''), srv:String(t.servicio||'')+' · '+String(t.tipo||'')};
+      }
+    }catch(e){}
+    return null;
+  }
+  window.fhIncRenglon = incRenglon;
+  function ymd(d){ return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+  function hoyCol(){ return new Date(Date.now()-5*3600*1000).toISOString().slice(0,10); }
+  function diasEntre(a,b){ var out=[], d=new Date(a+'T12:00:00Z'), f=new Date(b+'T12:00:00Z'); for(; d<=f; d.setUTCDate(d.getUTCDate()+1)) out.push(d.toISOString().slice(0,10)); return out; }
+  var INC = window.__fhInc = {key:'', dias:{}, listo:false, cargando:false, error:''};
+  function incLeer(key, ini, ult){
+    if(INC.key===key && (INC.listo || INC.cargando || INC.error)) return INC;
+    INC.key=key; INC.dias={}; INC.listo=false; INC.error=''; INC.cargando=true;
+    if(window.__FH_CITAS_TEST){ INC.dias=window.__FH_CITAS_TEST; INC.listo=true; INC.cargando=false; return INC; }
+    var dias=diasEntre(ini, ult), i=0, fallos=0;
+    function uno(){
+      if(i>=dias.length) return Promise.resolve();
+      var f=dias[i++];
+      return fetch('/api/liquidador/sisma-citas?ep=Integration/DatesDay&inc=1&desde='+f, {cache:'no-store', credentials:'same-origin'})
+        .then(function(r){ return r.json(); })
+        .then(function(j){ if(!j || !j.ok) throw new Error((j && j.error) || 'sin respuesta'); INC.dias[f]=j.filas||[]; })
+        .catch(function(e){ fallos++; INC.error=String((e && e.message) || e).slice(0,90); })
+        .then(uno);
+    }
+    Promise.all([uno(),uno(),uno(),uno()]).then(function(){
+      INC.cargando=false;
+      if(fallos){ INC.listo=false; } else { INC.listo=true; INC.error=''; }
+      try{ if(INC.key===key && window.RESULT) document.getElementById('btnCalc').click(); }catch(e){}   // se vuelve a liquidar ya con las citas
+    });
+    return INC;
+  }
+  function idPac(p){ return N(String(p||'').split(':')[0].split(' - ').pop()).replace(/[^A-Z0-9]/g,''); }
+  window.fhIncumplidas = function(get, recs){
+    try{
+      if(!(window.fhActiva && window.fhActiva())) return;
+      var F=window.__FH && window.__FH.docs; if(!F) return;
+      var rg=window.__fhRango; if(!rg || !rg[0] || !rg[1]) return;
+      var conRenglon=[];
+      F.forEach(function(d){ if(d.retirado) return; var h=String(d.hoja||d.id||'').trim(); if(h && incRenglon(h)) conRenglon.push(h); });
+      if(!conRenglon.length) return;
+      var ini=ymd(rg[0]), fin=ymd(rg[1]), hoy=hoyCol();
+      var ult = fin<hoy ? fin : diasEntre(ini, hoy).slice(-2)[0];   // solo días ya pasados
+      if(!ult || ult<ini) return;
+      var st=incLeer(ini+'|'+ult, ini, ult);
+      if(!st.listo){
+        conRenglon.forEach(function(h){ get(h).hallazgos.add('[S1]Consultas incumplidas: '+(st.error
+          ? 'no se pudieron leer las citas de SISMA ('+st.error+'). No están incluidas en este cálculo.'
+          : 'leyendo las citas de SISMA; el tablero se recalcula solo al terminar.')); });
+        return;
+      }
+      var vino={};
+      var INF=(typeof RECORDS!=='undefined' && RECORDS && RECORDS.length) ? RECORDS : null;
+      if(INF) INF.forEach(function(r){ var h=(typeof mHojaDe==='function') ? mHojaDe(r.medico) : null; if(h) vino[h+'|'+idPac(r.paciente)+'|'+String(r.fecha||'').slice(0,10)]=1; });
+      else (recs||[]).forEach(function(r){ var h=(typeof mHojaDe==='function') ? mHojaDe(r.m) : null; if(h) vino[h+'|'+idPac(r.p)+'|'+String(r.f||'').slice(0,10)]=1; });
+      var visto={};
+      Object.keys(st.dias).sort().forEach(function(f){
+        if(f<ini || f>ult) return;
+        (st.dias[f]||[]).forEach(function(c){
+          var est=N(c.estado); if(/ATENDID|CANCELAD/.test(est)) return;
+          var h=(typeof mHojaDe==='function') ? mHojaDe(c.medico) : null; if(!h) return;
+          var row=incRenglon(h); if(!row) return;
+          var s=N(c.servicio);
+          if(!/CONSULTA|VALORACION|CONTROL/.test(s) || /NO COBRO|POSQUIR|PAUTA|RESULTADO/.test(s)) return;
+          var e=N(c.contratoentidad), g=/MUTUAL/.test(e) ? 'MUT' : (/\bEPS\b/.test(e) ? 'EPS' : (/PARTICULAR/.test(e) ? 'PART' : 'PREP'));
+          var ok = g==='MUT' ? /MUTUAL/.test(row.emp) : g==='EPS' ? /\bEPS\b/.test(row.emp) : g==='PART' ? /PARTICULAR/.test(row.emp) : /PREPAGAD/.test(row.emp);
+          if(!ok) return;
+          var id=N(c.identificacionpaciente).replace(/[^A-Z0-9]/g,'');
+          var k=h+'|'+id+'|'+f; if(visto[k] || visto['c'+c.codigocita]) return; visto[k]=1; visto['c'+c.codigocita]=1;
+          if(vino[k]) return;   // el paciente sí aparece ese día con el médico en el informe
+          var M=get(h); M[g==='MUT'?'M':'P'] += row.v;
+          M.filas.push({fuente:'sede', fecha:f+' '+String(c.horacita||'').slice(0,5), pac:String(c.tipoidenficacionpaciente||'CC')+' - '+String(c.identificacionpaciente||'')+' : '+N(String(c.nombrepaciente||'')+' '+String(c.apellidopaciente||'')),
+            det:'CONSULTA INCUMPLIDA: '+String(c.servicio||'').replace(/\s+/g,' ').trim(), emp:String(c.contratoentidad||''), t:0, fa:'', pago:row.v,
+            regla:'Consulta incumplida: la ficha la paga a $ '+row.v.toLocaleString('es-CO')+' cada una'});
+        });
+      });
+    }catch(e){ try{ console.error('incumplidas', e); }catch(_){} }
+  };
+
   /* ===== v58 · ACUERDOS: MANDA LA FICHA (orden del administrador, 23-27/12/2026) =====
      «No es del paciente, sino si el acuerdo existe o no en la ficha técnica.»
      Desde dic-2026 un acuerdo guardado a mano solo cuenta si la ficha del médico tiene ese
@@ -24321,6 +24417,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
         return L.filter(function(a){
           if(!a || a.tipo!=='medico' || a.tipoSv==='descuento') return true;
           if(window.fichaYaPaga && window.fichaYaPaga(med, a)) return false;   // la ficha ya lo paga sola
+          if(/INCUMPLID/.test(N(a.texto||'')) && incRenglon(med)) return false;   // v59: las incumplidas salen de las citas de SISMA, no de un número digitado
           return !!window.fhAcuerdoEnFicha(med, a);                              // la ficha no lo tiene → no cuenta
         });
       }catch(e){ return L; }
