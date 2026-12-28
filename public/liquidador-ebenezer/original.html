@@ -23040,7 +23040,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 63';
+  var VER = '2026-12-28 · 64';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24337,12 +24337,69 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       if(!vieja){ var cuerpo=card.children[1] || card; cuerpo.insertBefore(box, cuerpo.firstChild); }
     }catch(e){}
   }
+
+  /* ===== v64 · BUSCAR EN CADA MÉDICO POR EMPRESA Y POR VALOR (28/12/2026) =====
+     Orden del administrador: «también que pueda filtrar por valor, ojo, te hablo de cada médico
+     los filtros». En la tarjeta de cada médico: escoger una empresa, un valor o los dos, y ver
+     todos sus pacientes que cumplen (de todos los renglones), cuántos son y cuánto suman. Desde
+     ahí también se pueden marcar y quitar o devolver varios. */
+  function medRecs(h){
+    var M=(window.RESULT && RESULT.porMedico && RESULT.porMedico[h]), out=[]; if(!M) return out;
+    ['cir','sede'].forEach(function(b){ Object.keys(M[b]||{}).forEach(function(k){ var g=M[b][k];
+      (g.recs||[]).forEach(function(r){ if(r && r.k){ if(!r.med) r.med=h; out.push({k:r.k, r:r, srv:String(k).split('||')[0], uf:g.uf||''}); } }); }); });
+    return out;
+  }
+  function buscPintar(card, h){
+    try{
+      if(card.querySelector('.fhbusc')) return;
+      var L=medRecs(h); if(L.length<2) return;
+      var puedeCambiar = !(typeof puede==='function' && !puede('valores'));
+      var emps={}, vals={};
+      L.forEach(function(x){ var e=String(x.r.emp||'').trim(); if(e) emps[e]=(emps[e]||0)+1; var v=Math.round(Number(x.r.total)||0); vals[v]=(vals[v]||0)+1; });
+      var box=document.createElement('div'); box.className='fhbusc';
+      box.style.cssText='margin:8px 0;padding:7px 10px;border:1px solid #cfd8e6;border-radius:8px;background:#fbfcfe;font-size:13px';
+      var sel=function(cls, rot, ks, fmt, o){ return '<select class="'+cls+'" style="font-size:12px;padding:2px 4px;max-width:240px"><option value="">'+rot+'</option>'+ks.map(function(k){ return '<option value="'+selEsc(k)+'">'+selEsc(fmt(k))+' ('+o[k]+')</option>'; }).join('')+'</select>'; };
+      var ke=Object.keys(emps).sort(), kv=Object.keys(vals).map(Number).sort(function(a,b){ return a-b; }).map(String);
+      box.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b>Buscar en este médico</b> '+
+        sel('fhbe','Todas las empresas',ke,function(k){ return k; },emps)+' '+
+        sel('fhbv','Todos los valores',kv,function(k){ return Number(k)===0 ? '$ 0 (no se paga)' : '$ '+Number(k).toLocaleString('es-CO'); },vals)+
+        ' <button type="button" class="btn ghost fhbl" style="margin:0;padding:2px 8px">Limpiar</button> <span class="fhbt" style="color:#22304d"></span></div><div class="fhbr"></div>';
+      box.addEventListener('click', function(ev){ ev.stopPropagation(); });
+      var pintar=function(){
+        var e=box.querySelector('.fhbe').value, v=box.querySelector('.fhbv').value, R=box.querySelector('.fhbr'), T=box.querySelector('.fhbt');
+        if(!e && v===''){ R.innerHTML=''; T.textContent=''; return; }
+        var F=L.filter(function(x){ return (!e || String(x.r.emp||'').trim()===e) && (v==='' || Math.round(Number(x.r.total)||0)===Number(v)); })
+               .sort(function(a,b){ return String(a.r.fecha||'')<String(b.r.fecha||'')?-1:1; });
+        var tot=F.reduce(function(s,x){ return s+Math.round(Number(x.r.total)||0); },0);
+        T.innerHTML='<b>'+F.length+'</b> paciente'+(F.length===1?'':'s')+' → <b>$ '+tot.toLocaleString('es-CO')+'</b>';
+        var h1='<div style="max-height:340px;overflow:auto;margin-top:6px;border-top:1px solid #e3e8f0"><table style="width:100%;border-collapse:collapse;font-size:12px">';
+        F.slice(0,500).forEach(function(x,i){ h1+='<tr style="border-bottom:1px solid #eef1f6">'+(puedeCambiar?'<td style="padding:3px 4px"><input type="checkbox" class="fhbc" data-i="'+i+'"></td>':'')+'<td style="padding:3px 6px;white-space:nowrap">'+selEsc(String(x.r.fecha||'').slice(0,10))+'</td><td style="padding:3px 6px">'+selEsc(String(x.r.paciente||''))+'</td><td style="padding:3px 6px">'+selEsc(x.srv)+'</td><td style="padding:3px 6px">'+selEsc(String(x.r.emp||''))+'</td><td style="padding:3px 6px;text-align:right;white-space:nowrap"><b>$ '+Math.round(Number(x.r.total)||0).toLocaleString('es-CO')+'</b></td></tr>'; });
+        h1+='</table></div>'+(F.length>500?'<div style="margin-top:4px">Se muestran los primeros 500.</div>':'');
+        if(puedeCambiar) h1+='<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px"><button type="button" class="btn ghost" data-a="todos" style="margin:0;padding:2px 8px">Todos</button><button type="button" class="btn ghost" data-a="ninguno" style="margin:0;padding:2px 8px">Ninguno</button><span class="fhbn" style="color:#44506a">0 marcados</span><input type="text" class="fhbm" placeholder="Motivo (uno solo para todos los marcados)" style="flex:1;min-width:220px;font-size:12px;padding:3px 6px"><button type="button" class="btn" data-a="quitar" style="margin:0;padding:3px 10px">Quitar los marcados</button><button type="button" class="btn ghost" data-a="devolver" style="margin:0;padding:3px 10px">Devolver los marcados</button><span class="fhbx" style="color:#b42318;font-weight:600"></span></div>';
+        R.innerHTML=h1; R.__F=F;
+        var cuenta=function(){ var n=R.querySelectorAll('.fhbc:checked').length, s=R.querySelector('.fhbn'); if(s) s.textContent=n+' marcado'+(n===1?'':'s'); var x=R.querySelector('.fhbx'); if(x) x.textContent=''; };
+        [].slice.call(R.querySelectorAll('.fhbc')).forEach(function(cb){ cb.addEventListener('click', cuenta); });
+        [].slice.call(R.querySelectorAll('button')).forEach(function(b){ b.addEventListener('click', function(){
+          var a=b.getAttribute('data-a');
+          if(a==='todos' || a==='ninguno'){ [].slice.call(R.querySelectorAll('.fhbc')).forEach(function(cb){ cb.checked=(a==='todos'); }); cuenta(); return; }
+          var marc=[].slice.call(R.querySelectorAll('.fhbc:checked')).map(function(cb){ return F[Number(cb.getAttribute('data-i'))]; });
+          var x=R.querySelector('.fhbx'); if(!marc.length){ x.textContent='Marque al menos un paciente.'; return; }
+          var r0=selAplicar(marc, a, a==='quitar' ? R.querySelector('.fhbm').value.trim() : ''); if(r0) x.textContent=r0;
+        }); });
+      };
+      box.querySelector('.fhbe').addEventListener('change', pintar);
+      box.querySelector('.fhbv').addEventListener('change', pintar);
+      box.querySelector('.fhbl').addEventListener('click', function(){ box.querySelector('.fhbe').value=''; box.querySelector('.fhbv').value=''; pintar(); });
+      var cuerpo=card.children[1] || card, ref=cuerpo.querySelector('.fhtotcons');
+      if(ref) ref.parentNode.insertBefore(box, ref.nextSibling); else cuerpo.insertBefore(box, cuerpo.firstChild);
+    }catch(e){ try{ console.error('buscar medico', e); }catch(_){} }
+  }
   var consT=null;
   function consTodos(){
     try{
       if(!(window.fhActiva && window.fhActiva()) || !(window.RESULT && RESULT.porMedico)) return;
       var ids={}; Object.keys(RESULT.porMedico).forEach(function(h){ ids['doc-'+h.replace(/\s+/g,'_')]=h; });
-      [].slice.call(document.querySelectorAll('[id^="doc-"]')).forEach(function(card){ var h=ids[card.id]; if(h && !card.querySelector('.fhtotcons')) consPintar(card, h); });
+      [].slice.call(document.querySelectorAll('[id^="doc-"]')).forEach(function(card){ var h=ids[card.id]; if(!h) return; if(!card.querySelector('.fhtotcons')) consPintar(card, h); if(!card.querySelector('.fhbusc')) buscPintar(card, h); });
     }catch(e){}
   }
   window.fhConsTodos = consTodos;
@@ -24361,6 +24418,31 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     return m;
   }
   function selEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g,function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]; }); }
+  /* Quita (deja en $0) o devuelve varios pacientes de una vez, con el mismo mecanismo del lápiz. Devuelve '' o el error. */
+  function selAplicar(sel, a, motivo){
+    var quien=(typeof USUARIO!=='undefined' && USUARIO && USUARIO.nombre) || '?';
+    var fecha=new Date().toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'});
+    var todos=itemLeer(), cambiados=[];
+    if(a==='quitar'){
+      if(String(motivo||'').length<5) return 'Falta el motivo: sin él no se guarda.';
+      sel.forEach(function(x){ todos[x.k]={v:0, motivo:motivo, usuario:quien, fecha:fecha, periodo:RESULT.periodoInicio, med:x.r.med}; cambiados.push(x); });
+    } else {
+      sel.forEach(function(x){ var o=todos[x.k]; if(o && !o.quitado){ o.quitado=true; o.quitadoPor=quien; o.quitadoEl=fecha; cambiados.push(x); } });
+      if(!cambiados.length) return 'Ninguno de los marcados tiene un cambio para devolver.';
+    }
+    itemGuardarLocal(todos);
+    try{ UI_FOCO={k:cambiados[0].k, m:cambiados[0].r.med}; }catch(e){}
+    var envios=cambiados.map(function(x){
+      try{ registrarAudit({t:fecha, accion: a==='quitar' ? 'VALOR POR PACIENTE (VARIOS)' : 'CAMBIO DESHECHO (VARIOS)', periodo:RESULT.periodoInicio, medico:x.r.med, servicio:String(x.k).split('|').slice(3,6).join(' · '), antes:Math.round(Number(x.r.total)||0), despues: a==='quitar' ? 0 : null, motivo:(todos[x.k].motivo||''), usuario:quien, cargo:(USUARIO && USUARIO.cargo)||''}); }catch(e){}
+      try{ if(typeof NUBE!=='undefined' && typeof NUBE_ON!=='undefined' && NUBE_ON) return NUBE.guardarAjuste(x.k, todos[x.k]); }catch(e){}
+      return null;
+    });
+    Promise.all(envios).catch(function(){}).then(function(){
+      try{ manToast((a==='quitar' ? 'Quitados ' : 'Devueltos ')+cambiados.length+' pacientes · firmado a su nombre'); }catch(e){}
+      document.getElementById('btnCalc').click();
+    });
+    return '';
+  }
   function selMejorar(dr){
     try{
       if(!dr || dr.__fhSel) return;
@@ -24377,8 +24459,8 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
         sp.parentNode.insertBefore(cb, sp); recs.push({k:k, r:r, cb:cb});
       });
       if(recs.length<2) return;
-      var dias={}, emps={}, ags={};
-      recs.forEach(function(x){ var d=String(x.r.fecha||'').slice(0,10); if(d) dias[d]=1; var e=String(x.r.emp||'').trim(); if(e) emps[e]=1; var a=String(x.r.agenda||'').trim(); if(a) ags[a]=1; });
+      var dias={}, emps={}, ags={}, vals={};
+      recs.forEach(function(x){ var d=String(x.r.fecha||'').slice(0,10); if(d) dias[d]=1; var e=String(x.r.emp||'').trim(); if(e) emps[e]=1; var a=String(x.r.agenda||'').trim(); if(a) ags[a]=1; vals['$ '+Math.round(Number(x.r.total)||0).toLocaleString('es-CO')]=1; });
       var op=function(o, rot){ var ks=Object.keys(o).sort(); return ks.length>1 ? '<select class="fhselq" style="font-size:12px;padding:2px 4px;max-width:210px"><option value="">'+rot+'</option>'+ks.map(function(k){ return '<option value="'+selEsc(k)+'">'+selEsc(k)+'</option>'; }).join('')+'</select>' : ''; };
       var bar=document.createElement('div'); bar.className='fhselbar';
       bar.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px;padding:6px 8px;border:1px dashed #b9c4d6;border-radius:8px;font-size:12px;background:#f7f9fc';
@@ -24388,6 +24470,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
         '<span data-q="dia">'+op(dias,'los de un día…')+'</span>'+
         '<span data-q="emp">'+op(emps,'los de una empresa…')+'</span>'+
         '<span data-q="ag">'+op(ags,'los de una agenda…')+'</span>'+
+        '<span data-q="val">'+op(vals,'los de un valor…')+'</span>'+
         '<button type="button" class="btn ghost" data-a="todos" style="margin:0;padding:2px 8px">Todos</button>'+
         '<button type="button" class="btn ghost" data-a="ninguno" style="margin:0;padding:2px 8px">Ninguno</button>'+
         '<span class="fhselcnt" style="margin-left:4px;color:#44506a">0 marcados</span>'+
@@ -24409,7 +24492,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       [].slice.call(bar.querySelectorAll('select.fhselq')).forEach(function(se){
         se.addEventListener('change', function(){
           var q=se.parentNode.getAttribute('data-q'), v=se.value; if(!v) return;
-          recs.forEach(function(x){ var fila=x.cb.closest('tr'); if(fila && fila.style.display==='none') return; var val = q==='dia' ? String(x.r.fecha||'').slice(0,10) : q==='emp' ? String(x.r.emp||'').trim() : String(x.r.agenda||'').trim(); if(val===v) x.cb.checked=true; });
+          recs.forEach(function(x){ var fila=x.cb.closest('tr'); if(fila && fila.style.display==='none') return; var val = q==='dia' ? String(x.r.fecha||'').slice(0,10) : q==='emp' ? String(x.r.emp||'').trim() : q==='val' ? ('$ '+Math.round(Number(x.r.total)||0).toLocaleString('es-CO')) : String(x.r.agenda||'').trim(); if(val===v) x.cb.checked=true; });
           se.value=''; pintar();
         });
       });
@@ -24420,28 +24503,8 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
           if(a==='ninguno'){ recs.forEach(function(x){ x.cb.checked=false; }); pintar(); return; }
           var sel=recs.filter(function(x){ return x.cb.checked; }), err=bar.querySelector('.fhselerr');
           if(!sel.length){ err.textContent='Marque al menos un paciente.'; return; }
-          var quien=(typeof USUARIO!=='undefined' && USUARIO && USUARIO.nombre) || '?';
-          var fecha=new Date().toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'});
-          var todos=itemLeer(), cambiados=[];
-          if(a==='quitar'){
-            var motivo=bar.querySelector('.fhselmot').value.trim();
-            if(motivo.length<5){ err.textContent='Falta el motivo: sin él no se guarda.'; return; }
-            sel.forEach(function(x){ todos[x.k]={v:0, motivo:motivo, usuario:quien, fecha:fecha, periodo:RESULT.periodoInicio, med:x.r.med}; cambiados.push(x); });
-          } else {
-            sel.forEach(function(x){ var o=todos[x.k]; if(o && !o.quitado){ o.quitado=true; o.quitadoPor=quien; o.quitadoEl=fecha; cambiados.push(x); } });
-            if(!cambiados.length){ err.textContent='Ninguno de los marcados tiene un cambio para devolver.'; return; }
-          }
-          itemGuardarLocal(todos);
-          try{ UI_FOCO={k:cambiados[0].k, m:cambiados[0].r.med}; }catch(e){}
-          var envios=cambiados.map(function(x){
-            try{ registrarAudit({t:fecha, accion: a==='quitar' ? 'VALOR POR PACIENTE (VARIOS)' : 'CAMBIO DESHECHO (VARIOS)', periodo:RESULT.periodoInicio, medico:x.r.med, servicio:String(x.k).split('|').slice(3,6).join(' · '), antes:Math.round(Number(x.r.total)||0), despues: a==='quitar' ? 0 : null, motivo: a==='quitar' ? todos[x.k].motivo : (todos[x.k].motivo||''), usuario:quien, cargo:(USUARIO && USUARIO.cargo)||''}); }catch(e){}
-            try{ if(typeof NUBE!=='undefined' && typeof NUBE_ON!=='undefined' && NUBE_ON) return NUBE.guardarAjuste(x.k, todos[x.k]); }catch(e){}
-            return null;
-          });
-          Promise.all(envios).catch(function(){}).then(function(){
-            try{ manToast((a==='quitar' ? 'Quitados ' : 'Devueltos ')+cambiados.length+' pacientes · firmado a su nombre'); }catch(e){}
-            document.getElementById('btnCalc').click();
-          });
+          var motivo = a==='quitar' ? bar.querySelector('.fhselmot').value.trim() : '';
+          var r0=selAplicar(sel, a, motivo); if(r0) err.textContent=r0;
         });
       });
     }catch(e){ try{ console.error('marcar varios', e); }catch(_){} }
