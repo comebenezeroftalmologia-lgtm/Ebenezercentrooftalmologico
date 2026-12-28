@@ -8498,7 +8498,7 @@ function liquidarV4(recs, actos, actosAll){
                    no se paga: el quirófano de esa franja ya se pagó una vez. Así está en la hoja
                    real (Nalieth 26/10 pm, 18/11 am, 18/11 pm y 25/11 pm no le aparecen porque
                    esas franjas son de Néstor; el 10/11 pm sí, porque ahí no hay jornada de nadie). */
-                if(anOtro(iso,fr,h)) continue;
+                if(anOtro(iso,fr,h)){ try{ if(window.fhActiva && window.fhActiva() && typeof window.fhExtraPendiente==='function') window.fhExtraPendiente(get(h), h, iso, fr, o, cfg); }catch(e){} continue; }
                 for(let i=0;i<o.at;i++){ if(o.esp) A.extrasEsp++; else A.extras++; A.sueltos.push(iso+' '+fr);
                   A.sueltosObj.push({f:iso, fr, cir:[...o.cirs].join(', '), pac:o.pacsAt[i]||'', esp:!!o.esp}); }
               }
@@ -23040,7 +23040,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 65';
+  var VER = '2026-12-28 · 66';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24291,6 +24291,37 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     }catch(e){ return null; }
   };
   window.fhLeerFicha = function(h){ return filasDe(h); };
+  /* ===== v66 · ANESTESIA: CIRUGÍA FUERA DE LA JORNADA QUEDA COMO PENDIENTE CLARO (28/12/2026) =====
+     Orden del administrador: «déjala pendiente, pero que sean claras, no como que "ya está
+     incluido", porque eso no sirve de nada». Cuando un anestesiólogo atiende una sola cirugía en
+     una franja cuya jornada de quirófano ya se le paga a otro anestesiólogo, antes no se pagaba
+     y no se decía nada. Ahora queda un pendiente con quién, cuándo, qué paciente, qué cirugía,
+     por qué no se pagó y cuánto pagaría la ficha si se aprueba como paciente extra. No se paga
+     solo: lo decide quien liquida, con el lápiz. */
+  window.fhExtraPendiente = function(M, h, iso, fr, o, cfg){
+    try{
+      var otros=[]; try{ otros=Array.from(window.__anOcup[iso+'|'+fr]||[]).filter(function(x){ return x!==h; }); }catch(e){}
+      var val=Math.round(Number((o.esp && cfg.extraEsp) ? cfg.extraEsp : (cfg.extra||250000)));
+      var plata='$ '+val.toLocaleString('es-CO');
+      var actos=(o.actos && o.actos.length) ? o.actos : (o.pacsAt||[]).map(function(p){ return {f:iso, hora:'', pac:p, ced:'', cir:[].slice.call(o.cirs||[]).join(', '), proc:'', emp:''}; });
+      actos.forEach(function(a){
+        var hora=String(a.hora||'').slice(0,5), cir=String(a.cir||'').trim(), proc=String(a.proc||'').replace(/\s+/g,' ').trim();
+        var pacTxt=(a.ced?('CC - '+a.ced+' : '):'')+String(a.pac||'');
+        var detTxt='PENDIENTE DE DECIDIR · cirugía por fuera de la jornada: '+(proc||'cirugía')+(cir?' — '+cir:'');
+        M.filas.push({fuente:'anestesia', fecha:iso+(hora?' '+hora:''), pac:pacTxt, det:detTxt, emp:String(a.emp||''), t:0, fa:'', pago:0,
+          regla:'Pendiente de decidir: posible paciente extra a la jornada'});
+        /* Si quien liquida ya lo decidió con el lápiz (pagarlo o dejarlo en $0), deja de ser pendiente. */
+        var yaDecidido=false;
+        try{ var it=itemLeer()['ITEM|'+h+'|anestesia|'+iso+'|'+pacTxt.slice(0,40)+'|'+detTxt.slice(0,60)+'|1']; yaDecidido=!!(it && !it.quitado); }catch(e){}
+        if(yaDecidido) return;
+        M.hallazgos.add('[CIR]PENDIENTE DE DECIDIR — '+iso+(hora?' a las '+hora:'')+': '+String(a.pac||'paciente')+(proc?' ('+proc.slice(0,70)+')':'')+(cir?', cirujano '+cir:'')+
+          '. Es una cirugía por fuera de la jornada: esa '+(fr==='pm'?'tarde':'mañana')+' la jornada del quirófano ya se le paga a '+(otros.length?otros.join(' y '):'otro anestesiólogo')+
+          '. Hoy NO se le paga nada por esta cirugía. Si se aprueba como paciente extra, la ficha paga '+plata+
+          ': en su tarjeta abra «No se paga en este renglón», toque el valor de ese paciente y escriba '+plata+' con el motivo (o $ 0 con el motivo si se decide que no se paga). Al guardarlo, este pendiente desaparece.');
+      });
+    }catch(e){ try{ console.error('extra pendiente', e); }catch(_){} }
+  };
+
   /* ===== v63 · TOTAL DE CONSULTAS Y BÚSQUEDA POR EMPRESA (28/12/2026) =====
      Orden del administrador: «que las consultas me salga el total de todas aunque las tengas
      divididas» y «un filtro para buscar por empresa». En la tarjeta de cada médico sale una
