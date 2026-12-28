@@ -9086,9 +9086,13 @@ function liquidarV4(recs, actos, actosAll){
       // Consultas de neuroftalmología: se pagan todas a $66.000, también en día de jornada (así liquida la liquidadora;
       // Pedro Herrera 30/09/2026: «los valores que tiene la liquidadora son los que son»). No cuentan para el mínimo de la jornada.
       if(J.neuro && /NEURO/.test(D0)){ const kN=(((r.p||'').match(/(\d{5,12})/)||[])[1]||r.p)+'|'+f0; M._neu=M._neu||new Set();
+        const _fhN = !!(window.fhActiva && window.fhActiva());
+        const _vN = (_fhN && window.fhNeuroValor && window.fhNeuroValor(h)) || J.neuro;
         // en día de jornada (miércoles) se paga una consulta de neuro por paciente; el lunes de neuro, cada cargo (así liquida la liquidadora)
         if(esJornM(h,f0) && M._neu.has(kN)){ pago=0; regla='Segundo cargo de neuro del mismo paciente en día de jornada: se paga uno'; }
-        else { M._neu.add(kN); pago=J.neuro; regla='Consulta neuroftalmología Mutual a $'+J.neuro.toLocaleString(); } }
+        else if(_fhN && esJornM(h,f0) && (((M._neuJ=M._neuJ||{})[f0])||0)<2){ M._neu.add(kN); M._neuJ[f0]=(M._neuJ[f0]||0)+1;
+          pago=0; regla='Incluida en la jornada de consulta Mutual del '+f0+' (la ficha suma 2 pacientes de neuro por agenda)'; }
+        else { M._neu.add(kN); pago=_vN; regla='Consulta neuroftalmología Mutual a $'+_vN.toLocaleString('es-CO')+(_fhN?' (ficha)':''); } }
       else if(esJornM(h,f0) && (!J.filtro || J.filtro.test(D0))){ pago=0; regla='Incluida en la jornada de consulta Mutual del '+f0; }
       else { pago=0; regla='Consulta Mutual fuera de la jornada de la ficha: no se liquida a este médico (si la atendió otro, use «Reasignar»)';
         M.hallazgos.add('[S2]Consultas Mutual a nombre de este médico en días que no son su jornada: no se liquidan aquí. Si otro médico cubrió la agenda, use «Reasignar» para pagárselas a quien las atendió.'); }
@@ -9110,7 +9114,8 @@ function liquidarV4(recs, actos, actosAll){
       const cedM=((r.p||'').match(/(\d{5,12})/)||[])[1]||r.p;
       const gpM=v4GrupoProc(D);
       const kM=gpM ? (h+'|'+cedM+'|'+r.f.slice(0,10)+'|'+gpM) : null;
-      const qTotM=kM ? Math.max(gruposQ[kM]||0, r.q||1) : (r.q||1);
+      const _cdb = !!(window.campoDepBil && window.campoDepBil(r,'M') && (r.q||1)<2);   // v78
+      const qTotM=Math.max(kM ? Math.max(gruposQ[kM]||0, r.q||1) : (r.q||1), _cdb?2:0);
       const fj1M=v4CirFija(cfg, r.d, r.e+' '+r.ct, 1);
       const fj2M=qTotM>=2 ? v4CirFija(cfg, r.d, r.e+' '+r.ct, qTotM) : null;
       if(kM && qTotM>=2 && fj2M && fj1M && fj2M.lado==='ambos ojos' && fj2M.v!==fj1M.v && fj2M.v!==2*fj1M.v){
@@ -9118,8 +9123,9 @@ function liquidarV4(recs, actos, actosAll){
         if(M._dedupM[kM]){ pago=0; regla='Mismo acto ya liquidado con tarifa bilateral (ambos ojos)'; }
         else { M._dedupM[kM]=true; pago=fj2M.v; regla=fj2M.nota+v4Lado(fj2M); }
       } else {
-        const fjM=v4CirFija(cfg, r.d, r.e+' '+r.ct, r.q||1); pago=fjM.v; regla=fjM.nota+v4Lado(fjM);
+        const fjM=v4CirFija(cfg, r.d, r.e+' '+r.ct, Math.max(r.q||1, _cdb?2:0)); pago=fjM.v; regla=fjM.nota+v4Lado(fjM);
       }
+      if(_cdb && pago>0) regla+=' · ambos ojos según el archivo depurado de la sede (el informe trae cantidad 1)';
       if(h==='ANALITH BARRIGA' && /TOMOGRAF/.test(D)) M.hallazgos.add('[S2]Lectura de tomografías Mutual ($22.500 por paciente): la ficha pide liquidar solo los estudios confirmados dentro de los 9 días hábiles, incluidos los de las agendas de Yina Blanco y Mairena Jaraba. Verifique con la agenda de estudios cuáles se leyeron a tiempo.');
     }
     else {
@@ -23066,7 +23072,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 77';
+  var VER = '2026-12-28 · 78';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -23215,6 +23221,16 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     return true;
   };
 
+  /* v78: ¿el archivo depurado de la sede trae este campo visual con cantidad 2 (ambos ojos)? */
+  var _c2={};
+  window.campoDepBil = function(r, g){
+    try{ var am=(g==='M')?'M':'P'; var D=(window.LECT_DEP||{})[am];
+      if(!D || !D.campos2 || !D.campos2.length || D.mes!==mesCorte()) return false;
+      if(!/CAMPO VISUAL/i.test(String((r&&(r.d||r.detalle))||''))) return false;
+      if(!_c2[am] || _c2[am].src!==D.campos2){ var m={}; for(var i=0;i<D.campos2.length;i++) m[D.campos2[i]]=1; _c2[am]={src:D.campos2, m:m}; }
+      return !!_c2[am].m[cedDe(r.p||r.paciente)+'|'+String(r.f||r.fecha||'').slice(0,10)];
+    }catch(e){ return false; }
+  };
   async function cargarLecturas(file){
     if(!file) return;
     try{
@@ -23253,10 +23269,16 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
         for(var c2=0;c2<fh.length;c2++){ var t2=String(fh[c2]||'').toUpperCase().trim(); if(/EMPRESA/.test(t2) && iEmp<0) iEmp=c2; }
         if(iEmp>=0) break;
       }
-      var claves=[], meses={}, nMut=0, nPyp=0;
+      var claves=[], meses={}, nMut=0, nPyp=0, campos2=[], iCant=-1;
+      for(var k3=0;k3<Math.min(filas.length,8);k3++){
+        var fc=filas[k3]||[];
+        for(var c3=0;c3<fc.length;c3++){ var t3=String(fc[c3]||'').toUpperCase().replace(/\s+/g,' ').trim(); if(/^CANTIDAD/.test(t3) && iCant<0) iCant=c3; }
+        if(iCant>=0) break;
+      }
       for(var n=0;n<filas.length;n++){
         var f2=filas[n]||[];
         var det=String(f2[iDet]||'').toUpperCase();
+        if(det.indexOf('CAMPO VISUAL')>=0 && iCant>=0 && Number(f2[iCant])>=2){ var feC=fechaDe(f2[iFecha]), cedC=cedDe(f2[iPac]); if(feC && cedC) campos2.push(cedC+'|'+feC); }
         if(det.indexOf('TOMOGRAF')<0) continue;
         var empTxt = (iEmp>=0) ? String(f2[iEmp]||'').toUpperCase() : '';
         if(/MUTUAL/.test(empTxt)) nMut++; else if(empTxt) nPyp++;
@@ -23273,7 +23295,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       /* ¿de qué sede es el archivo? lo dice la empresa de sus propias filas */
       var am = (nMut >= nPyp) ? 'M' : 'P';
       var nomSede = (am==='M') ? 'Sede 2 (Mutual)' : 'Sede Principal (particulares y prepagadas)';
-      var D2 = {claves:claves, mes:mesTop, n:claves.length, archivo:file.name, ambito:am,
+      var D2 = {claves:claves, campos2:campos2, mes:mesTop, n:claves.length, archivo:file.name, ambito:am,
                 por:(typeof USUARIO!=='undefined'&&USUARIO&&USUARIO.nombre)||'', t:Date.now()};
       window.LECT_DEP = window.LECT_DEP||{}; window.LECT_DEP[am]=D2; window.lectDepReset();
       try{ localStorage.setItem('eb_lect_dep', JSON.stringify(window.LECT_DEP)); }catch(e){}
@@ -24339,6 +24361,16 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       var d=docDe(h); if(!d) return 0; var v=0;
       (d.tarifas||[]).forEach(function(t){ var n=Number(t.valor);
         if(RE_PQX.test(N(t.servicio||'')) && /MUTUAL/.test(N(t.empresa||'')) && isFinite(n) && n>1) v=Math.max(v, Math.round(n)); });
+      return v;
+    }catch(e){ return 0; }
+  };
+  /* v78 · valor de la consulta de neuroftalmología Mutual según la ficha del médico (0 si no la trae) */
+  window.fhNeuroValor = function(h){
+    try{
+      if(!(window.fhActiva && window.fhActiva()) || !h) return 0;
+      var d=docDe(h); if(!d) return 0; var v=0;
+      (d.tarifas||[]).forEach(function(t){ var n=Number(t.valor);
+        if(/NEURO/.test(N(t.servicio||'')) && /MUTUAL/.test(N(t.empresa||'')) && isFinite(n) && n>1) v=Math.round(n); });
       return v;
     }catch(e){ return 0; }
   };
