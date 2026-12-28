@@ -8574,7 +8574,7 @@ function liquidarV4(recs, actos, actosAll){
       if(cfg.sinPre && (C.M+C.P)>0) M.hallazgos.add('[CIR]'+(C.M+C.P)+' consulta(s) de anestesiología en el informe: la ficha de este especialista NO tiene renglón de consulta preanestésica, así que no se liquidan como jornada.');
       /* FICHA del Dr. Néstor: la preanestésica se paga «POR AGENDAS DE 30 PACIENTES PARA SEDE 2 /
          15 PARA SEDE 1», no por día; y en la jornada quirúrgica ya le entran hasta 5 consultas. */
-      if(dd.length && typeof window.fhPreSede==='function' && window.fhPreSede(M, h, cfg, C, dd)){ /* v72: ya quedó en su sede */ }
+      if(dd.length && typeof window.fhPreSede==='function' && window.fhPreSede(M, h, cfg, C, dd, A)){ /* v72/v73: ya quedó en su sede */ }
       else if(dd.length && cfg.preAgenda){
         const _jM=Math.floor(C.M/(cfg.preAgenda.M||30)), _jP=Math.floor(C.P/(cfg.preAgenda.P||15)), _jj=_jM+_jP;
         const _pd=C.porDia||{};
@@ -8948,7 +8948,7 @@ function liquidarV4(recs, actos, actosAll){
         // en $0 sin saber si le pagaban o no. Ahora dice DÓNDE se le pagan, que es distinto en
         // cada sede: en Mutual se pagan como jornadas (en Cirugía) y en PYP van dentro de la jornada.
         regla = (g==='M')
-          ? ((window.fhActiva && window.fhActiva()) ? 'Consultas preanestésicas Mutual — se pagan por jornada en esta misma sede' : 'Consultas preanestésicas Mutual — se pagan en Cirugía, no aquí')
+          ? ((window.fhActiva && window.fhActiva()) ? 'Consultas preanestésicas Mutual — se pagan por jornada (la agenda de Sede 2 aquí; lo demás en Cirugía)' : 'Consultas preanestésicas Mutual — se pagan en Cirugía, no aquí')
           : 'Consultas preanestésicas — ya van dentro de la jornada de anestesia';
         M.filas.push({fuente:'sede',fecha:r.f,pac:r.p,det:r.d,emp:r.e,t:r.t,fa:r.fa,pago,regla}); continue; }
       if(!(r.t>0)){ marcar(r._src,'sin_valor_facturado'); continue; }   // filas sin valor: no son honorarios
@@ -20702,7 +20702,7 @@ try{
         var det = String(r.det||""), emp = String(r.emp||"");
         var esMut = /consulta preanest/i.test(det) && (/mutual/i.test(det+" "+emp) || emp==="MUTUAL SER");
         var esDia = /^\s*(lunes|martes|mi\u00e9rcoles|miercoles|jueves|viernes|s\u00e1bado|sabado|domingo)\s*$/i.test(det);
-        if((sede === "Cirug\u00eda" && (esMut || esDia)) || (sede === "Sede 2" && (esMut || (esDia && /preanest/i.test(String(r.pac||"")))))){
+        if((sede === "Cirug\u00eda" && !(window.fhActiva && window.fhActiva()) && (esMut || esDia)) || (sede === "Sede 2" && (esMut || (esDia && /preanest/i.test(String(r.pac||"")))))){
           var lst = (r.lista||[]).filter(function(x){ return x && x.f; });
           var sumL = lst.reduce(function(a,x){ return a + Math.round(x.v||0); }, 0);
           var pacsDe = function(xx){ return (xx.actos||[]).map(function(a2){
@@ -20727,17 +20727,17 @@ try{
           }
           return;
         }
-        f.push([sede, String(r.f||""), emp, ufDe(r.f, r.pac, det, ({"Quirófano":"CIRUGIA","Anestesia":"CIRUGIA","Sede":"CONSULTA EXTERNA"})[String(r.ufx||r.tipo||"")] || String(r.ufx||r.tipo||"")), String(r.pac||""), det, Math.round(r.v||0)]);
+        f.push([sede, String(r.f||""), emp, ufDe(r.f, r.pac, (/preanest/i.test(String(r.pac||"")) ? det+" PREANESTESICA" : det), ({"Quirófano":"CIRUGIA","Anestesia":"CIRUGIA","Sede":"CONSULTA EXTERNA"})[String(r.ufx||r.tipo||"")] || String(r.ufx||r.tipo||"")), String(r.pac||""), det, Math.round(r.v||0)]);
       });
       (R.cierres||[]).forEach(function(c){
         var tx = String(c.txt||"Ajuste");
-        if((sede === "Cirug\u00eda" || sede === "Sede 2") && /consulta preanest/i.test(tx) && /mutual/i.test(tx)){
+        if(((sede === "Cirug\u00eda" && !(window.fhActiva && window.fhActiva())) || sede === "Sede 2") && /consulta preanest/i.test(tx) && /mutual/i.test(tx)){
           f.push(["Sede 2", "", "MUTUAL SER", "JORNADA", "", tx, Math.round(c.v||0)]);
           var vis={};
           PRE.todos.forEach(function(pr){ var kk=pr.pac+"|"+pr.f; if(vis[kk]) return; vis[kk]=1; f.push(pacFila(pr)); });
           return;
         }
-        f.push([sede, "", (c.mut?"MUTUAL SER":""), String(c.uf||""), "", tx, Math.round(c.v||0)]);
+        f.push([sede, "", (c.mut?"MUTUAL SER":""), String(c.uf||(/preanest/i.test(tx)?"CONSULTA EXTERNA":"")), "", tx, Math.round(c.v||0)]);
       });
       /* 09/12/2026: las tarifas asignadas manualmente (renglones sin tarifa valorados a mano)
          entran al total del acta pero no tenían fila propia, y el detalle del link quedaba
@@ -23047,7 +23047,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 72';
+  var VER = '2026-12-28 · 73';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24298,49 +24298,110 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     }catch(e){ return null; }
   };
   window.fhLeerFicha = function(h){ return filasDe(h); };
-  /* ===== v72 · CONSULTA PREANESTÉSICA: CADA SEDE CON LO SUYO (28/12/2026) =====
-     Orden del administrador: «cada quien con lo suyo». Las jornadas de consulta preanestésica
-     se pagaban todas dentro de Cirugía y en Sede 2 el anestesiólogo salía «Sin valor» (el link
-     las pasaba a Sede 2 al armarse). Ahora, desde dic-2026, la jornada de consulta de pacientes
-     Mutual se liquida en Sede 2 y la de particulares/prepagadas en Sede Principal; en Cirugía
-     queda solo la anestesia de quirófano. El valor es el mismo de siempre (la jornada de la
-     ficha); solo cambia en cuál liquidación entra. Devuelve true si ya dejó los renglones. */
-  window.fhPreSede = function(M, h, cfg, C, dd){
+  /* ===== v73 · CONSULTA PREANESTÉSICA: EN SEDE 2 SOLO LA AGENDA DE SU DÍA (28/12/2026) =====
+     Reglas del administrador:
+       · «Cada quien con lo suyo» (v72): la jornada de consulta de Sede 2 se liquida en Sede 2.
+       · «En Sede 2 solo se liquida lo de los viernes [Néstor]; lo demás se cobra en Cirugía.
+         Y la jornada de Judith es los martes; lo demás se cobra en Cirugía.»
+     Entonces, desde dic-2026: la jornada de consulta preanestésica de pacientes Mutual que cae
+     en el DÍA DE AGENDA DE SEDE 2 del anestesiólogo se liquida en Sede 2; toda la demás consulta
+     preanestésica se liquida en Cirugía, como siempre. El anestesiólogo que no tiene día de
+     agenda en Sede 2 queda todo en Cirugía. El total del anestesiólogo no cambia: solo cambia
+     en cuál liquidación entra cada jornada.
+     El día se lee de la FICHA (texto «En Sede 2 se liquida la agenda de los VIERNES» en el
+     renglón de consulta o en las notas). Mientras no esté escrito, vale lo que ordenó el
+     administrador el 28/12/2026: Néstor viernes, Judith martes. */
+  var DIAS_SEM=['DOMINGO','LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SABADO'];
+  window.fhDiaSede2 = function(h){
+    try{
+      var T=window.__FH_DIA_S2_TEST; if(T && T[h]!==undefined) return T[h];
+      var d=docDe(h);
+      if(d){
+        var txt=N(JSON.stringify([(d.tarifas||[]).map(function(t){ return [t.servicio, t.obs]; }), d.notas||[], d.observaciones||[]]));
+        var m=txt.match(/SEDE 2 SE LIQUIDA LA AGENDA DE LOS? (LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO)/);
+        if(m) return DIAS_SEM.indexOf(m[1]);
+      }
+      var DEF={'NESTOR RAMIREZ':5, 'JUDITH RIVERA':2};
+      return DEF[h]!==undefined ? DEF[h] : null;
+    }catch(e){ return null; }
+  };
+  window.fhPreSede = function(M, h, cfg, C, dd, A){
     try{
       if(!(window.fhActiva && window.fhActiva())) return false;
       if(!dd || !dd.length) return false;
       var J=Math.round(Number(cfg.jornada)||0); if(!(J>0)) return false;
+      var dia=window.fhDiaSede2(h);
+      if(dia===null || dia===undefined || dia<0) return false;   /* sin día de agenda en Sede 2: todo en Cirugía, como siempre */
+      var nomDia=DIAS_SEM[dia].toLowerCase();
       var plata=function(n){ return '$ '+Math.round(n).toLocaleString('es-CO'); };
       var PD={}; (C.recs||[]).forEach(function(x){ var o=PD[x.f]=PD[x.f]||{M:[],P:[]}; o[x.g==='M'?'M':'P'].push(x); });
       var de=function(f,g){ return (PD[f]||{M:[],P:[]})[g]; };
-      var SEDE={M:['MUTUAL SER','Sede 2','Mutual'], P:['PARTICULARES','Sede Principal','particulares y prepagadas']};
+      var tot=function(f){ return de(f,'M').length+de(f,'P').length; };
+      var wd=function(f){ return new Date(f+'T12:00:00').getDay(); };
+      var ddS=dd.filter(function(f){ return wd(f)===dia && de(f,'M').length>0; });
+      var ddC=dd.filter(function(f){ return ddS.indexOf(f)<0; });
+      var txtDias=function(L,fn){ return L.map(function(f){ return f+' ('+fn(f)+')'; }).join(' · '); };
       if(cfg.preAgenda){
-        var cupo={M:(cfg.preAgenda.M||30), P:(cfg.preAgenda.P||15)}, hubo=false;
-        ['M','P'].forEach(function(g){
-          var n=Number(C[g]||0), j=Math.floor(n/cupo[g]); if(!j) return;
-          hubo=true; var v=j*J; M[g]+=v;
-          var dias=dd.filter(function(f){ return de(f,g).length>0; });
-          M.filas.push({fuente:'mes', emp:SEDE[g][0], pago:v,
-            regla:'Jornada de consulta preanestésica '+SEDE[g][2]+' (agendas de '+cupo[g]+' pacientes · '+SEDE[g][1]+')',
-            det:j+' jornada(s) de consulta preanestésica '+SEDE[g][2]+' × '+plata(J)+' — '+n+' pacientes ÷ '+cupo[g]+' = '+j+', en '+dias.length+' día(s): '+dias.map(function(f){ return f+' ('+de(f,g).length+')'; }).join(' · '),
-            lista:dias.map(function(f){ var a=de(f,g); return {f:f, fr:'', cir:'', v:0, n:a.length, tipo:'Consultas preanestésicas '+SEDE[g][2]+' del día — '+a.length+' paciente(s)', actos:a.slice()}; })});
-        });
-        if(!hubo && (C.M+C.P)) M.hallazgos.add('[CIR]'+(C.M+C.P)+' consultas preanestésicas: no completan una agenda ('+cupo.M+' Sede 2 / '+cupo.P+' Sede Principal), así que no se liquidan aparte — van dentro de la jornada quirúrgica.');
+        /* «A él se le paga por jornada» (administrador, 28/12/2026). Antes se sumaban todos los
+           pacientes del corte y se dividía entre 30; eso contaba dos veces las consultas hechas
+           dentro de un turno pactado y dejaba sin pagar la tarde de consulta de un viernes.
+           Ahora cada jornada (mañana o tarde) cuenta una sola vez:
+             · si en esa jornada ya se le paga quirófano o turno pactado, la consulta va adentro;
+             · si no, y atendió más de 5 pacientes, es una jornada de consulta;
+             · 1 a 5 pacientes son sueltos y no se pagan aparte (regla del administrador).
+           Las consultas registradas como «no cobro» (preanestésica de otras empresas) no se
+           pagan por paciente, pero sí muestran que la jornada se trabajó.
+           La jornada de consulta va a Sede 2 si es el día de su agenda de Sede 2 y la mayoría
+           son pacientes Mutual; si no, se liquida en Cirugía. */
+        var SES={}, visto={};
+        var frDe=function(hh){ return (hh && String(hh)>='13:00') ? 'pm' : 'am'; };
+        var meter=function(f, hh, g, obj){ if(!f) return; var k=f+'|'+frDe(hh); var kk=k+'|'+String(obj.pac||'');
+          if(visto[kk]) return; visto[kk]=1; var s=SES[k]=SES[k]||{f:f, fr:frDe(hh), M:[], O:[]}; s[g==='M'?'M':'O'].push(obj); };
+        (C.recs||[]).forEach(function(x){ meter(x.f, x.hora, x.g, x); });
+        try{
+          if(typeof RECORDS!=='undefined' && typeof CORRIDA!=='undefined' && typeof mHojaDe==='function'){
+            RECORDS.forEach(function(r){
+              if(!r || r._corrida!==CORRIDA || r._dest!=='no_cobro') return;
+              if(/ANULAD/i.test(String(r.tipoPago||''))) return;
+              if(!/ANESTESIOLOG|PREANEST/.test(N(String(r.servicio||'')+' '+String(r.asunto||'')+' '+String(r.detalle||'')))) return;
+              if(mHojaDe(r.medico)!==h) return;
+              var ff=String(r.fecha||'');
+              meter(ff.slice(0,10), ff.slice(11,16), (typeof v4EmpG==='function' && v4EmpG(String(r.empresa||'')+' '+String(r.contrato||''))==='M') ? 'M' : 'O',
+                {f:ff.slice(0,10), hora:ff.slice(11,16), pac:String(r.paciente||''), ced:'', cir:'', proc:String(r.asunto||r.detalle||''), emp:String(r.empresa||''), g:'O'});
+            });
+          }
+        }catch(e){}
+        var pagadas={}; (A && A.jornadas || []).forEach(function(j){ pagadas[String(j).replace(' ','|')]=1; });
+        var S2=[], CI=[], sueltas=[];
+        Object.keys(SES).sort().forEach(function(k){ var s=SES[k], n=s.M.length+s.O.length;
+          if(pagadas[k]) return;
+          if(n<=5){ sueltas.push(s.f+' '+(s.fr==='pm'?'tarde':'mañana')+' ('+n+')'); return; }
+          ((wd(s.f)===dia && s.M.length>=s.O.length) ? S2 : CI).push(s); });
+        var rot=function(s){ return DIAS_SEM[wd(s.f)].toLowerCase()+' '+s.f+' '+(s.fr==='pm'?'tarde':'mañana')+' ('+(s.M.length+s.O.length)+')'; };
+        if(sueltas.length) M.hallazgos.add('[CIR]Consulta preanestésica: '+sueltas.length+' jornada(s) con 1 a 5 pacientes sueltos ('+sueltas.join(' · ')+') no se pagan aparte.');
+        if(S2.length){ var vS=S2.length*J; M.M+=vS;
+          M.filas.push({fuente:'mes', emp:'MUTUAL SER', pago:vS,
+            regla:'Jornada de consulta preanestésica (agenda de los '+nomDia+' · Sede 2)',
+            det:S2.length+' jornada(s) de consulta preanestésica × '+plata(J)+' — '+S2.map(rot).join(' · '),
+            lista:S2.map(function(s){ var n=s.M.length+s.O.length; return {f:s.f, fr:'', cir:'', v:J, n:n, tipo:'Jornada de consulta preanestésica — '+n+' paciente(s)', actos:s.M.concat(s.O)}; })}); }
+        if(CI.length){ var vC=CI.length*J; M.P+=vC;
+          M.filas.push({fuente:'anestesia', emp:'', pago:vC,
+            regla:'Jornada de consulta preanestésica (fuera de la agenda de Sede 2: se liquida en Cirugía)',
+            det:CI.length+' jornada(s) de consulta preanestésica × '+plata(J)+' — '+CI.map(rot).join(' · '),
+            lista:CI.map(function(s){ var n=s.M.length+s.O.length; return {f:s.f, fr:s.fr, cir:'', v:J, n:n, tipo:'Jornada de consulta preanestésica — '+n+' paciente(s)', actos:s.M.concat(s.O)}; })}); }
         return true;
       }
-      /* por día de agenda: el día es de la sede que tenga más pacientes ese día */
-      var grupos={M:[],P:[]};
-      dd.forEach(function(f){ grupos[ de(f,'M').length>=de(f,'P').length ? 'M' : 'P' ].push(f); });
-      ['M','P'].forEach(function(g){
-        var dias=grupos[g]; if(!dias.length) return;
-        var tot=function(f){ return de(f,'M').length+de(f,'P').length; };
-        var pocos=dias.filter(function(f){ return tot(f)<10; });
-        if(pocos.length) M.hallazgos.add((g==='M'?'[S2]':'[S1]')+'Consulta preanestésica: '+pocos.length+' de los '+dias.length+' días pagados tienen menos de 10 pacientes ('+pocos.map(function(f){ return f+': '+tot(f); }).join(' · ')+'). Revise si esos días eran agenda o pacientes sueltos.');
-        M.filas.push({fuente:'mes', emp:SEDE[g][0], pago:dias.length*J,
-          regla:'Jornada de consulta preanestésica (por día de agenda · '+SEDE[g][1]+')',
-          lista:dias.map(function(f){ return {f:f, fr:'', cir:'', v:J, n:tot(f), tipo:'Jornada de consulta preanestésica — '+tot(f)+' paciente(s)', actos:de(f,'M').concat(de(f,'P'))}; }),
-          det:dias.length+' jornada(s) de consulta preanestésica × '+plata(J)+' — '+dias.reduce(function(s,f){ return s+tot(f); },0)+' pacientes en '+dias.length+' día(s): '+dias.map(function(f){ return f+' ('+tot(f)+')'; }).join(' · ')});
-      });
+      /* por día de agenda */
+      var pocos=dd.filter(function(f){ return tot(f)<10; });
+      if(pocos.length) M.hallazgos.add('[CIR]Consulta preanestésica: '+pocos.length+' de los '+dd.length+' días pagados tienen menos de 10 pacientes ('+pocos.map(function(f){ return f+': '+tot(f); }).join(' · ')+'). Revise si esos días eran agenda o pacientes sueltos.');
+      var lst=function(L){ return L.map(function(f){ return {f:f, fr:'', cir:'', v:J, n:tot(f), tipo:'Jornada de consulta preanestésica — '+tot(f)+' paciente(s)', actos:de(f,'M').concat(de(f,'P'))}; }); };
+      var cuenta=function(L){ return L.reduce(function(s,f){ return s+tot(f); },0); };
+      if(ddS.length) M.filas.push({fuente:'mes', emp:'MUTUAL SER', pago:ddS.length*J,
+        regla:'Jornada de consulta preanestésica (agenda de los '+nomDia+' · Sede 2)', lista:lst(ddS),
+        det:ddS.length+' jornada(s) de consulta preanestésica × '+plata(J)+' — '+cuenta(ddS)+' pacientes en '+ddS.length+' día(s): '+txtDias(ddS,tot)});
+      if(ddC.length) M.filas.push({fuente:'anestesia', emp:'', pago:ddC.length*J,
+        regla:'Jornada de consulta preanestésica (por día de agenda · fuera de la agenda de Sede 2: se liquida en Cirugía)', lista:lst(ddC),
+        det:ddC.length+' jornada(s) de consulta preanestésica × '+plata(J)+' — '+cuenta(ddC)+' pacientes en '+ddC.length+' día(s): '+txtDias(ddC,tot)});
       return true;
     }catch(e){ try{ console.error('pre sede', e); }catch(_){} return false; }
   };
