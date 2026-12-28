@@ -10995,7 +10995,7 @@ document.getElementById('btnCalc').addEventListener('click', ()=>{
     /* No cobro, cortesías e investigación no se liquidan (orden del administrador,
        27/11/2026: «está tomando el contrato de investigación y no cobro y eso no se
        debe tomar»). Mira la empresa Y el contrato del informe. */
-    if(/NO\s*COBRO|CORTESIA|CORTESÍA|INVESTIGACI/i.test(String(r.empresa||'')+' | '+String(r.contrato||'')) && !(window.fhPosQxPasa && window.fhPosQxPasa(r)) && !(window.fhActiva && window.fhActiva() && /CORTES[IÍ]A/i.test(String(r.contrato||'')) && /EBENEZER/i.test(String(r.contrato||'')) && !/NO\s*COBRO|INVESTIGACI/i.test(String(r.empresa||'')+' | '+String(r.contrato||'')))){
+    if(/NO\s*COBRO|CORTESIA|CORTESÍA|INVESTIGACI/i.test(String(r.empresa||'')+' | '+String(r.contrato||'')) && !(window.fhPosQxPasa && window.fhPosQxPasa(r)) && !(window.fhNoCobroPasa && window.fhNoCobroPasa(r)) && !(window.fhActiva && window.fhActiva() && /CORTES[IÍ]A/i.test(String(r.contrato||'')) && /EBENEZER/i.test(String(r.contrato||'')) && !/NO\s*COBRO|INVESTIGACI/i.test(String(r.empresa||'')+' | '+String(r.contrato||'')))){
       /* Norma del administrador (27/11/2026, caso Jaysi): el paciente atendido «no cobro»
          no se paga, pero SÍ cuenta para medir si ese día hubo jornada de consulta. */
       if(/CONSULTA/i.test(String(r.detalle||'')+' '+String(r.servicio||'')) && !/MUTUAL/i.test(String(r.empresa||'')+' '+String(r.contrato||''))){
@@ -23072,7 +23072,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 78';
+  var VER = '2026-12-28 · 79';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24382,6 +24382,21 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       if(!/MUTUAL/.test(N(String(r.empresa||'')+' '+String(r.contrato||'')))) return false;
       var h=(typeof mHojaDe==='function') ? mHojaDe(r.medico) : null;
       return window.fhPosQxValor(h)>0;
+    }catch(e){ return false; }
+  };
+  /* v79 · consulta o tomografía de Mutual registrada con el contrato «no cobro»: se le paga al médico
+     (orden del administrador, 28/12/2026: «Al médico se les deben pagar»). No entran los posquirúrgicos
+     (esos van por la ficha), la preanestesia, la optometría ni los códigos SNC. */
+  window.fhNoCobroPasa = function(r){
+    try{
+      if(!r || !(window.fhActiva && window.fhActiva())) return false;
+      var ec=N(String(r.empresa||'')+' '+String(r.contrato||''));
+      if(!/MUTUAL/.test(ec) || !/NO ?COBRO/.test(ec) || /INVESTIGACI|CORTESIA/.test(ec)) return false;
+      if(/^SNC/i.test(String(r.codigo||''))) return false;
+      var t=N(String(r.servicio||'')+' '+String(r.asunto||'')+' '+String(r.detalle||''));
+      if(RE_PQX.test(t) || /ANESTESIOLOG|PREANEST|OPTOMETR|VISIOMETR/.test(t)) return false;
+      var d=N(String(r.detalle||''));
+      return /^CONSULTA/.test(d) || /TOMOGRAF/.test(d);
     }catch(e){ return false; }
   };
   /* registro ya dentro del motor (sv, as, d, e, ct) */
