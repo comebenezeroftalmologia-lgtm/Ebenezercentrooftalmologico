@@ -7747,7 +7747,7 @@ const REGLAS_MES = {
  'GERARDO COY':      {rubro:5500000, rubroNota:'Rubro fijo: consulta $4.410.000 (315, incluye posQx de Granados) + cirugía ISS $933.614 + toxinas $152.400'},
  // ficha Mutual: consultas por JORNADA atendida (miércoles, jornadas de 30 pacientes asignados): $550.000 cada una;
  // neuroftalmología aparte a $66.000 por consulta atendida
- 'ANA ALVAREZ':      {consJornM:{v:550000, dow:3, min:10, excluir:/NEURO/, neuro:66000, nota:'jornadas de consulta Mutual (miércoles) × $550.000'}, paqueteCir:{clave:'ESTRABISMO', total:3465000, cupo:7, adic:495000}},
+ 'ANA ALVAREZ':      {consJornM:{v:550000, dow:3, otroDia:true, min:10, excluir:/NEURO/, neuro:66000, nota:'jornadas de consulta Mutual (miércoles) × $550.000'}, paqueteCir:{clave:'ESTRABISMO', total:3465000, cupo:7, adic:495000}},
  // ficha Mutual: jornadas de 30 pacientes asignados por $500.000 (miércoles, consulta pediátrica)
  'ANDREA GUTIERREZ': {consJornM:{v:350000, min:1, max:3, nota:'jornadas de consulta Mutual (fechas pactadas cada mes) × $350.000'}},   // ficha: 3 jornadas de 25 pacientes a $350.000; la fecha la pacta la doctora cada mes
  'KATIA GUTIERREZ':  {consJornM:{v:500000, dow:3, min:10, filtro:/PEDIATRIC/, nota:'jornadas de consulta pediátrica Mutual (miércoles) × $500.000'}, paqueteCir:{clave:'ESTRABISMO', total:3000000, cupo:6, adic:450000}},
@@ -8698,7 +8698,7 @@ function liquidarV4(recs, actos, actosAll){
     if(!D0.includes('CONSULTA') || /NO COBRO/.test(D0)) continue;
     if(J.filtro && !J.filtro.test(D0)) continue;
     if(J.excluir && J.excluir.test(D0)) continue;
-    const f0=r.f.slice(0,10); if(J.dow!=null && new Date(f0+'T12:00:00').getDay()!==J.dow) continue;
+    const f0=r.f.slice(0,10); if(J.dow!=null && new Date(f0+'T12:00:00').getDay()!==J.dow && !(J.otroDia && window.fhActiva && window.fhActiva())) continue;
     const k0=h0+'|'+f0; jornM[k0]=(jornM[k0]||0)+1;
   }
   const esJornM = (h0,f0) => { const J=(REGLAS_MES[h0]||{}).consJornM; return !!J && (jornM[h0+'|'+f0]||0)>=J.min; };
@@ -17812,14 +17812,14 @@ function reasigEsJornadaPropia(h, r){
   const D0=mNorm((r.detalle||'')+' '+(r.servicio||'')+' '+(r.asunto||''));
   if(J.filtro && !J.filtro.test(D0)) return false;
   if(J.excluir && J.excluir.test(D0)) return false;
-  const f0=String(r.fecha).slice(0,10); if(new Date(f0+'T12:00:00').getDay()!==J.dow) return false;
+  const f0=String(r.fecha).slice(0,10); if(new Date(f0+'T12:00:00').getDay()!==J.dow && !(J.otroDia && window.fhActiva && window.fhActiva())) return false;
   if(!_JPROP || _JPROP.src!==RECORDS){ _JPROP={src:RECORDS, n:{}};
     for(const x of (RECORDS||[])){ const hx=mHojaDe(x.medico); const Jx=hx&&(REGLAS_MES[hx]||{}).consJornM; if(!Jx) continue;
       if(v4EmpG((x.empresa||'')+' '+(x.contrato||''))!=='M') continue;
       const Dx=mNorm((x.detalle||'')+' '+(x.servicio||'')+' '+(x.asunto||''));
       if(!Dx.includes('CONSULTA') || /NO COBRO/.test(Dx)) continue;
       if(Jx.filtro && !Jx.filtro.test(Dx)) continue; if(Jx.excluir && Jx.excluir.test(Dx)) continue;
-      const fx=String(x.fecha).slice(0,10); if(new Date(fx+'T12:00:00').getDay()!==Jx.dow) continue;
+      const fx=String(x.fecha).slice(0,10); if(new Date(fx+'T12:00:00').getDay()!==Jx.dow && !(Jx.otroDia && window.fhActiva && window.fhActiva())) continue;
       _JPROP.n[hx+'|'+fx]=(_JPROP.n[hx+'|'+fx]||0)+1; } }
   return (_JPROP.n[h+'|'+f0]||0) >= J.min;
 }
@@ -23066,7 +23066,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 76';
+  var VER = '2026-12-28 · 77';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
