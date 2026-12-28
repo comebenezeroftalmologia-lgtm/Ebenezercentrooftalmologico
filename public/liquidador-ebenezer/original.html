@@ -8818,6 +8818,11 @@ function liquidarV4(recs, actos, actosAll){
         continue;
       }
     }
+    // posquirúrgicos que la ficha del médico paga por paciente atendido (v74)
+    { const _pq=(typeof window.fhPosQxPago==='function') ? window.fhPosQxPago(h, r) : 0;
+      if(_pq>0){ pago=_pq; regla='Control posquirúrgico: la ficha lo paga por paciente atendido';
+        M.filas.push({fuente:'sede',fecha:r.f,pac:r.p,det:'CONSULTA DE CONTROL POSQUIRURGICO',emp:r.e,t:r.t,fa:r.fa,pago,regla});
+        M[g==='M'?'M':'P']+=pago; continue; } }
     // posquirúrgicos
     if(esPosQx(r)){
       const cirs=cirDe[((r.p||'').match(/(\d{5,12})/)||[])[1]];
@@ -10967,11 +10972,11 @@ document.getElementById('btnCalc').addEventListener('click', ()=>{
     if(fecha < fechaInicio){ fechasExcluidas.antes.push(r); nFechaCuora++; marcar(r,'fuera_periodo'); continue; }
     if(fecha > fechaFin){ fechasExcluidas.despues.push(r); nFechaCuora++; marcar(r,'fuera_periodo'); continue; }
     if(exAnul && /ANULADO/i.test(r.tipoPago)){ nAnul++; marcar(r,'anulado'); continue; }
-    if(exSNC && /^SNC/i.test(r.codigo)){ nSNC++; marcar(r,'no_cobro'); continue; }
+    if(exSNC && /^SNC/i.test(r.codigo) && !(window.fhPosQxPasa && window.fhPosQxPasa(r))){ nSNC++; marcar(r,'no_cobro'); continue; }
     /* No cobro, cortesías e investigación no se liquidan (orden del administrador,
        27/11/2026: «está tomando el contrato de investigación y no cobro y eso no se
        debe tomar»). Mira la empresa Y el contrato del informe. */
-    if(/NO\s*COBRO|CORTESIA|CORTESÍA|INVESTIGACI/i.test(String(r.empresa||'')+' | '+String(r.contrato||'')) && !(window.fhActiva && window.fhActiva() && /CORTES[IÍ]A/i.test(String(r.contrato||'')) && /EBENEZER/i.test(String(r.contrato||'')) && !/NO\s*COBRO|INVESTIGACI/i.test(String(r.empresa||'')+' | '+String(r.contrato||'')))){
+    if(/NO\s*COBRO|CORTESIA|CORTESÍA|INVESTIGACI/i.test(String(r.empresa||'')+' | '+String(r.contrato||'')) && !(window.fhPosQxPasa && window.fhPosQxPasa(r)) && !(window.fhActiva && window.fhActiva() && /CORTES[IÍ]A/i.test(String(r.contrato||'')) && /EBENEZER/i.test(String(r.contrato||'')) && !/NO\s*COBRO|INVESTIGACI/i.test(String(r.empresa||'')+' | '+String(r.contrato||'')))){
       /* Norma del administrador (27/11/2026, caso Jaysi): el paciente atendido «no cobro»
          no se paga, pero SÍ cuenta para medir si ese día hubo jornada de consulta. */
       if(/CONSULTA/i.test(String(r.detalle||'')+' '+String(r.servicio||'')) && !/MUTUAL/i.test(String(r.empresa||'')+' '+String(r.contrato||''))){
@@ -23047,7 +23052,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 73';
+  var VER = '2026-12-28 · 74';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -23202,8 +23207,15 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       var buf = await file.arrayBuffer();
       var hojas = await cmpLeerXlsx(buf);            // devuelve [{name, rows}]
       var filas = [];
-      for(var i=0;i<(hojas||[]).length;i++){
-        var f=(hojas[i] && hojas[i].rows) || [];
+      /* v74: el Excel de quien liquida puede traer una hoja de resumen (tabla dinámica) antes de
+         la del detalle. Antes se juntaban todas las hojas y el encabezado se buscaba solo en las
+         primeras filas, así que con el resumen de primero decía «no trae las columnas».
+         Ahora se usan solo las hojas que sí traen fecha, paciente y detalle del cargo. */
+      var _tieneCols=function(f){ for(var k=0;k<Math.min(f.length,8);k++){ var a=0,b=0,c=0; (f[k]||[]).forEach(function(x){ var t=String(x||'').toUpperCase(); if(/FECHA/.test(t)) a=1; if(/PACIENTE/.test(t)) b=1; if(/DETALLE|CARGO/.test(t)) c=1; }); if(a&&b&&c) return true; } return false; };
+      var _buenas=(hojas||[]).filter(function(h){ return _tieneCols((h&&h.rows)||[]); });
+      if(!_buenas.length) _buenas=(hojas||[]);
+      for(var i=0;i<_buenas.length;i++){
+        var f=(_buenas[i] && _buenas[i].rows) || [];
         for(var j=0;j<f.length;j++) filas.push(f[j]);
       }
       if(!filas.length){ alert('No pude leer ese Excel.'); return; }
@@ -24298,6 +24310,44 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     }catch(e){ return null; }
   };
   window.fhLeerFicha = function(h){ return filasDe(h); };
+  /* ===== v74 · POSQUIRÚRGICOS: SOLO SE PAGAN A QUIEN LO TENGA EN SU FICHA (28/12/2026) =====
+     Decisión del administrador sobre los controles posquirúrgicos de Mutual: «los de Cabanzo
+     sí, los demás no». La ficha de Cabanzo dice «POST-QUIRURGICOS · se cancela por paciente
+     atendido»; las de Edgardo, Shirley, Alfredo y Óscar dicen valor 0; las demás no lo traen.
+     Regla: el control posquirúrgico se paga solo si la ficha del médico tiene un renglón
+     «POST-QUIRURGICOS» con valor (por paciente atendido). Con valor 0 o sin renglón no se paga.
+     Esos controles vienen en el informe como «no cobro» y el liquidador los sacaba todos antes
+     de liquidar; ahora deja pasar solo los del médico cuya ficha los paga. */
+  var RE_PQX=/POS[T]?[ -]?QUIRURGIC|POSTOPERATOR|POST OPERATOR/;
+  window.fhPosQxValor = function(h){
+    try{
+      if(!(window.fhActiva && window.fhActiva()) || !h) return 0;
+      var d=docDe(h); if(!d) return 0; var v=0;
+      (d.tarifas||[]).forEach(function(t){ var n=Number(t.valor);
+        if(RE_PQX.test(N(t.servicio||'')) && /MUTUAL/.test(N(t.empresa||'')) && isFinite(n) && n>1) v=Math.max(v, Math.round(n)); });
+      return v;
+    }catch(e){ return 0; }
+  };
+  /* registro crudo del informe: ¿es un posquirúrgico de Mutual de un médico cuya ficha lo paga? */
+  window.fhPosQxPasa = function(r){
+    try{
+      if(!r || !(window.fhActiva && window.fhActiva())) return false;
+      if(!RE_PQX.test(N(String(r.servicio||'')+' '+String(r.asunto||'')+' '+String(r.detalle||'')))) return false;
+      if(!/MUTUAL/.test(N(String(r.empresa||'')+' '+String(r.contrato||'')))) return false;
+      var h=(typeof mHojaDe==='function') ? mHojaDe(r.medico) : null;
+      return window.fhPosQxValor(h)>0;
+    }catch(e){ return false; }
+  };
+  /* registro ya dentro del motor (sv, as, d, e, ct) */
+  window.fhPosQxPago = function(h, r){
+    try{
+      if(!r) return 0;
+      if(!RE_PQX.test(N(String(r.sv||'')+' '+String(r.as||'')+' '+String(r.d||'')))) return 0;
+      if(!/MUTUAL/.test(N(String(r.e||'')+' '+String(r.ct||'')))) return 0;
+      return window.fhPosQxValor(h);
+    }catch(e){ return 0; }
+  };
+
   /* ===== v73 · CONSULTA PREANESTÉSICA: EN SEDE 2 SOLO LA AGENDA DE SU DÍA (28/12/2026) =====
      Reglas del administrador:
        · «Cada quien con lo suyo» (v72): la jornada de consulta de Sede 2 se liquida en Sede 2.
