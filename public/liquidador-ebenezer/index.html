@@ -12016,8 +12016,11 @@ function manToast(txt){
   let t=document.getElementById('manToast');
   if(!t){ t=document.createElement('div'); t.id='manToast'; t.className='mantoast'; document.body.appendChild(t); }
   t.innerHTML='<span style="font-size:15px;line-height:1">✓</span>'+txt;
-  clearTimeout(window._manTT); requestAnimationFrame(()=>t.classList.add('on'));
-  window._manTT=setTimeout(()=>t.classList.remove('on'), 2800);
+  clearTimeout(window._manTT);
+  const _quitar=()=>{ clearTimeout(window._manTT); t.classList.remove('on'); };
+  t.style.pointerEvents='auto'; t.style.cursor='pointer'; t.title='Clic para cerrar'; t.onclick=_quitar;
+  void t.offsetWidth; t.classList.add('on');
+  window._manTT=setTimeout(_quitar, Math.max(2800, Math.min(9000, String(txt||'').length*45)));
 }
 // Aviso al pie de la celda cuando falta el motivo del valor digitado.
 function manAviso(fila, falta){
@@ -23042,7 +23045,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 69';
+  var VER = '2026-12-28 · 71';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24468,6 +24471,10 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       if(!(window.fhActiva && window.fhActiva()) || !(window.RESULT && RESULT.porMedico)) return;
       var ids={}; Object.keys(RESULT.porMedico).forEach(function(h){ ids['doc-'+h.replace(/\s+/g,'_')]=h; });
       [].slice.call(document.querySelectorAll('[id^="doc-"]')).forEach(function(card){ var h=ids[card.id]; if(!h) return; if(!card.querySelector('.fhtotcons')) consPintar(card, h); if(!card.querySelector('.fhbusc')) buscPintar(card, h); });
+      /* v71 · el mismo buscador en el acta que se abre desde Resumen (la lista de médicos con el
+         semáforo), que es donde de verdad se trabaja: antes solo salía en la pestaña «Médicos». */
+      try{ var sb=document.getElementById('semActaBox'), hm=(typeof semAbrir==='function' && semAbrir._m)||'';
+        if(sb && hm && RESULT.porMedico[hm]){ if(!sb.querySelector('.fhtotcons')) consPintar(sb, hm); if(!sb.querySelector('.fhbusc')) buscPintar(sb, hm); } }catch(e){}
     }catch(e){}
   }
   window.fhConsTodos = consTodos;
