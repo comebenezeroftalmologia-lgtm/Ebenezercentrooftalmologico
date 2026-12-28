@@ -23040,7 +23040,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 64';
+  var VER = '2026-12-28 · 65';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24354,21 +24354,22 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       if(card.querySelector('.fhbusc')) return;
       var L=medRecs(h); if(L.length<2) return;
       var puedeCambiar = !(typeof puede==='function' && !puede('valores'));
-      var emps={}, vals={};
-      L.forEach(function(x){ var e=String(x.r.emp||'').trim(); if(e) emps[e]=(emps[e]||0)+1; var v=Math.round(Number(x.r.total)||0); vals[v]=(vals[v]||0)+1; });
+      var emps={}, vals={}, srvs={};
+      L.forEach(function(x){ var e=String(x.r.emp||'').trim(); if(e) emps[e]=(emps[e]||0)+1; var v=Math.round(Number(x.r.total)||0); vals[v]=(vals[v]||0)+1; var s=String(x.srv||'').trim(); if(s) srvs[s]=(srvs[s]||0)+1; });
       var box=document.createElement('div'); box.className='fhbusc';
       box.style.cssText='margin:8px 0;padding:7px 10px;border:1px solid #cfd8e6;border-radius:8px;background:#fbfcfe;font-size:13px';
       var sel=function(cls, rot, ks, fmt, o){ return '<select class="'+cls+'" style="font-size:12px;padding:2px 4px;max-width:240px"><option value="">'+rot+'</option>'+ks.map(function(k){ return '<option value="'+selEsc(k)+'">'+selEsc(fmt(k))+' ('+o[k]+')</option>'; }).join('')+'</select>'; };
-      var ke=Object.keys(emps).sort(), kv=Object.keys(vals).map(Number).sort(function(a,b){ return a-b; }).map(String);
+      var ke=Object.keys(emps).sort(), kv=Object.keys(vals).map(Number).sort(function(a,b){ return a-b; }).map(String), ks=Object.keys(srvs).sort();
       box.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b>Buscar en este médico</b> '+
+        sel('fhbs','Todos los servicios',ks,function(k){ return k.length>60 ? k.slice(0,60)+'…' : k; },srvs)+' '+
         sel('fhbe','Todas las empresas',ke,function(k){ return k; },emps)+' '+
         sel('fhbv','Todos los valores',kv,function(k){ return Number(k)===0 ? '$ 0 (no se paga)' : '$ '+Number(k).toLocaleString('es-CO'); },vals)+
         ' <button type="button" class="btn ghost fhbl" style="margin:0;padding:2px 8px">Limpiar</button> <span class="fhbt" style="color:#22304d"></span></div><div class="fhbr"></div>';
       box.addEventListener('click', function(ev){ ev.stopPropagation(); });
       var pintar=function(){
-        var e=box.querySelector('.fhbe').value, v=box.querySelector('.fhbv').value, R=box.querySelector('.fhbr'), T=box.querySelector('.fhbt');
-        if(!e && v===''){ R.innerHTML=''; T.textContent=''; return; }
-        var F=L.filter(function(x){ return (!e || String(x.r.emp||'').trim()===e) && (v==='' || Math.round(Number(x.r.total)||0)===Number(v)); })
+        var e=box.querySelector('.fhbe').value, v=box.querySelector('.fhbv').value, sv=box.querySelector('.fhbs').value, R=box.querySelector('.fhbr'), T=box.querySelector('.fhbt');
+        if(!e && v==='' && !sv){ R.innerHTML=''; T.textContent=''; return; }
+        var F=L.filter(function(x){ return (!e || String(x.r.emp||'').trim()===e) && (v==='' || Math.round(Number(x.r.total)||0)===Number(v)) && (!sv || String(x.srv||'').trim()===sv); })
                .sort(function(a,b){ return String(a.r.fecha||'')<String(b.r.fecha||'')?-1:1; });
         var tot=F.reduce(function(s,x){ return s+Math.round(Number(x.r.total)||0); },0);
         T.innerHTML='<b>'+F.length+'</b> paciente'+(F.length===1?'':'s')+' → <b>$ '+tot.toLocaleString('es-CO')+'</b>';
@@ -24389,7 +24390,8 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       };
       box.querySelector('.fhbe').addEventListener('change', pintar);
       box.querySelector('.fhbv').addEventListener('change', pintar);
-      box.querySelector('.fhbl').addEventListener('click', function(){ box.querySelector('.fhbe').value=''; box.querySelector('.fhbv').value=''; pintar(); });
+      box.querySelector('.fhbs').addEventListener('change', pintar);
+      box.querySelector('.fhbl').addEventListener('click', function(){ box.querySelector('.fhbe').value=''; box.querySelector('.fhbv').value=''; box.querySelector('.fhbs').value=''; pintar(); });
       var cuerpo=card.children[1] || card, ref=cuerpo.querySelector('.fhtotcons');
       if(ref) ref.parentNode.insertBefore(box, ref.nextSibling); else cuerpo.insertBefore(box, cuerpo.firstChild);
     }catch(e){ try{ console.error('buscar medico', e); }catch(_){} }
