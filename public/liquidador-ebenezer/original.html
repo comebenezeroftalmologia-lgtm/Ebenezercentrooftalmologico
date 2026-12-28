@@ -10220,7 +10220,8 @@ function semaforoPintar(){
     const nomT = m.toLowerCase().replace(/(^|\s)\S/g, c=>c.toUpperCase());
     const ini = m.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('');
     // si hay algo que revisar, eso manda sobre el «sin valor»: es lo que hay que mirar
-    let pill = estado==='ambar' ? ['rev','Revisar'] : (!totM? ['cero','Sin valor'] : ['ok','Cuadra']);
+    let pill = estado==='ambar' ? ['rev','Revisar'] : (!totM? ['cero','Sin valor'] : ['ok','Liquidado']);
+    if(estado!=='ambar' && x && x.st>0) pill = ['rev', x.st+' sin decidir'];
     if(rv){ pill = rv.estado==='devolver'? ['rev', rv.origen==='acta'?'Devuelto':'Devuelta'] : rv.estado==='ajuste'? ['ok','Ajustada'] : ['ok', rv.origen==='acta'?'✓ Aprobado':'Aceptada']; }
     if(totM) MOT.nMed++;
     const dif = f? Math.abs(f.dif||0) : 0;
@@ -10243,7 +10244,7 @@ function semaforoPintar(){
         <div class="semtot">${money(granT)}</div>
         ${corteEsParcial()? '<div class="small" style="color:#8a5a00;margin:-2px 0 6px"><b>Esta cifra todavía va a subir.</b> Es lo facturado hasta hoy; la cuenta que se paga es la del corte final.</div>':''}
         <div class="semsub" style="margin-bottom:4px"><span><span class="dot a"></span>Cirugía y anestesia: <b>${money(totCirSem)}</b></span><span><span class="dot b"></span>Sede Principal (PYP): <b>${money(totSede1Sem)}</b></span><span><span class="dot" style="background:#0d9488"></span>Sede 2 (Mutual Ser): <b>${money(totSede2Sem)}</b></span></div>
-        <div class="semsub">${MOT.nMed?`<span><b>✓ ${MOT.aprob} de ${MOT.nMed} aprobados</b></span>`:''}<span><i class="sd ok"></i>${verdes} cuadran</span>${ambar?`<span><i class="sd rev"></i>${ambar} para revisar</span>`:''}${nCeros?`<span><i class="sd cero"></i>${nCeros} sin valor</span>`:''}</div>
+        <div class="semsub">${MOT.nMed?`<span><b>✓ ${MOT.aprob} de ${MOT.nMed} aprobados</b></span>`:''}<span><i class="sd ok"></i>${verdes} liquidados</span>${ambar?`<span><i class="sd rev"></i>${ambar} para revisar</span>`:''}${nCeros?`<span><i class="sd cero"></i>${nCeros} sin valor</span>`:''}</div>
       </div>
       <div class="semacts">
         <button class="btn" style="padding:8px 16px;font-size:13px" onclick="excelCompleto()">⬇ Reporte completo (Excel)</button>
@@ -10264,7 +10265,7 @@ function semaforoPintar(){
     <div class="sembar">
       <input type="search" id="semQ" placeholder="🔎 Buscar médico…" oninput="semFiltrar()" autocomplete="off">
       <button class="fchip on" data-fe="todos" onclick="semChip(this)">Todos <span class="c">${verdes+ambar+nCeros}</span></button>
-      <button class="fchip" data-fe="verde" onclick="semChip(this)">Cuadran <span class="c">${verdes}</span></button>
+      <button class="fchip" data-fe="verde" onclick="semChip(this)">Liquidados <span class="c">${verdes}</span></button>
       <button class="fchip" data-fe="ambar" onclick="semChip(this)">Para revisar <span class="c">${ambar}</span></button>
       ${nCeros?`<button class="fchip" data-fe="cero" onclick="semChip(this)">Sin valor <span class="c">${nCeros}</span></button>`:''}
       <span style="flex:1"></span>
@@ -19881,7 +19882,7 @@ try{
 
   + '<h3>4. El semáforo de médicos</h3>'
   + '<ul>'
-  + '<li><span class="guiaChip gc-v">Cuadra</span> Todo cruzó con la ficha técnica. <b>No lo toque.</b></li>'
+  + '<li><span class="guiaChip gc-v">Liquidado</span> Tiene valor según la ficha técnica y ningún pendiente. <b>No lo toque.</b></li>'
   + '<li><span class="guiaChip gc-a">Por revisar</span> Hay servicios sin tarifa o diferencias. <b>Ábralo.</b></li>'
   + '<li><span class="guiaChip gc-r">Sin tarifa</span> El servicio no está en la ficha. Hay que decidirlo y queda firmado.</li>'
   + '</ul>'
@@ -23041,7 +23042,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 68';
+  var VER = '2026-12-28 · 69';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
