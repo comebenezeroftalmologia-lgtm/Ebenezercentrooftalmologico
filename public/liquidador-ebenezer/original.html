@@ -8047,7 +8047,9 @@ function v4Lente(det, emp){
   return {v:0, n:'Lente sin bonificación en la ficha'};
 }
 const V4_PROCS=/CAPSULOTOMIA|IRIDOTOMIA|IRIDOPLAST|TRABECULOPLASTIA|TRABECULECTOMIA|ABLACION|RETINOPEXIA|REPARACION|LUZ PULSADA|LUZ MODULADA|PLASTIA EN CANALICULO|PLASTIA DE CANALICULO|PTERIGION|VITRECTOMIA|INTRAVITRE|TONOGRAFIA|PLUG |TAPON|CHALAZION|BLEFAROPLASTIA|PTOSIS|SONDEO|QUERATOPLASTIA/;
-function v4GrupoProc(d){ const D=mNorm(d); if(D.includes('CONSULTA')) return null; const m=D.match(V4_PROCS); if(!m) return null; return m[0].startsWith('LUZ')?'LUZ':m[0]; }
+function v4GrupoProc(d){ const D=mNorm(d); if(D.includes('CONSULTA')) return null; const m=D.match(V4_PROCS); if(!m) return null;
+  if(window.fhActiva && window.fhActiva() && /^(PLASTIA (EN|DE) CANALICULO|PLUG |TAPON)$/.test(m[0])) return 'PLASTIA DE CANALICULO';   // v75
+  return m[0].startsWith('LUZ')?'LUZ':m[0]; }
 
 
 // festivos de Colombia (Ley Emiliana) dentro de un rango YYYY-MM-DD
@@ -8683,7 +8685,7 @@ function liquidarV4(recs, actos, actosAll){
       rx._homologado = rx.t;
     }
   }
-  const gruposHon={}, gruposQ={};
+  const gruposHon={}, gruposQ={}, gruposBil={}, gruposPl={};
   // días de jornada de consulta Mutual (médicos que la ficha paga por jornada): día de la semana pactado
   // con al menos «min» consultas Mutual de su especialidad atendidas ese día
   const jornM={};
@@ -8707,6 +8709,12 @@ function liquidarV4(recs, actos, actosAll){
     const ced0=((r.p||'').match(/(\d{5,12})/)||[])[1]||r.p;
     const k0=h0+'|'+ced0+'|'+r.f.slice(0,10)+'|'+gp0;
     // ojos del acto: suma de la cantidad de las filas del procedimiento (sin la de honorarios)
+    if(gp0==='PLASTIA DE CANALICULO' && window.fhActiva && window.fhActiva()){   // v75
+      const _d0=mNorm(r.d||''), _tap=/PLUG|TAPON/.test(_d0);
+      if(/BILATERAL|AMBOS OJOS/.test(_d0)) gruposBil[k0]=1;
+      if(!_tap) gruposPl[k0]=1;
+      if(_tap && !/HONORARIO/i.test(r.d)) continue;          // el tapón no cuenta como otro ojo
+    }
     if(!/HONORARIO/i.test(r.d)) { gruposQ[k0]=(gruposQ[k0]||0)+(r.q||1); continue; }
     /* ANTES se quedaba con el ÚLTIMO renglón de honorarios del acto. Cuando el acto
        viene en dos facturas (los dos ojos: uno completo y el otro a mitad) se perdía uno
@@ -8854,7 +8862,9 @@ function liquidarV4(recs, actos, actosAll){
       if(M._dedup===undefined) M._dedup={};
       const grupo = gruposHon[k];
       const kMes = /PLASTIA|PLUG|TAPON/.test(gp) ? h+'|'+ced+'|'+gp : null; // plastia/plug: un solo pago en el período aunque la fila del procedimiento y la de honorarios vengan con fechas distintas
-      if(actoDia.has(h+'|'+ced+'|'+r.f.slice(0,10))){ pago=0; regla='Incluido en el acto quirúrgico ya liquidado'; }
+      if(gp==='PLASTIA DE CANALICULO' && window.fhActiva && window.fhActiva() && /PLUG|TAPON/.test(mNorm(r.d||'')) && gruposPl[k]){
+        pago=0; regla='Tapón de la plastia de canalículos: incluido en la plastia (la ficha paga la plastia por paciente)'; }   // v75
+      else if(actoDia.has(h+'|'+ced+'|'+r.f.slice(0,10))){ pago=0; regla='Incluido en el acto quirúrgico ya liquidado'; }
       else if(M._dedup[k] || (kMes && M._dedup[kMes])){ pago=0; regla='Mismo acto ya liquidado (fila duplicada del procedimiento)';
         // el mismo procedimiento facturado dos veces el mismo día con OTRO valor (segundo ojo a menor tarifa) son dos actos:
         // si la ficha paga un porcentaje de lo facturado, cada fila lleva su porcentaje
@@ -8903,7 +8913,7 @@ function liquidarV4(recs, actos, actosAll){
               continue;
             }
           }
-          const fj=v4CirFija(cfg, r.d, r.e+' '+r.ct, Math.max(gruposQ[k]||0, r.q||1));
+          const fj=v4CirFija(cfg, r.d, r.e+' '+r.ct, Math.max(gruposQ[k]||0, r.q||1, gruposBil[k]?2:0));
           const cpS = cfg.cirPct && !cfg.cirPctSoloQx;
           if(fj && !(cpS && esHon && fj.v===undefined)){
             pago=fj.v;
@@ -8970,7 +8980,10 @@ function liquidarV4(recs, actos, actosAll){
     if(g!=='M' && esCons){
       const c=v4Consulta(cfg, r, g);
       if(c){ pago=c.v; regla=c.nota;
-        if(c.jornada){ const d=r.f.slice(0,10); M.jornCons[d]=(M.jornCons[d]||0)+1; }
+        if(c.jornada){ const d=r.f.slice(0,10);
+          const _kj=d+'|'+(((r.p||'').match(/(\d{5,12})/)||[])[1]||String(r.p||'')); M._jorPac=M._jorPac||{};
+          if(!(window.fhActiva && window.fhActiva()) || !M._jorPac[_kj]){ M._jorPac[_kj]=1; M.jornCons[d]=(M.jornCons[d]||0)+1; }
+          else regla='Cubierta por jornada de consulta (mismo paciente repetido ese día: cuenta una sola vez)'; }
       } else { const [v,rg]=mPredecir(r.m,r.d,r.sv,r.e+' '+r.ct,r.q,r.t,false); pago=v||0; regla=rg; if(v===null&&rg!=='porcentual') M.hallazgos.add((v4EmpG(r.e+' '+r.ct)==='M'?'[S2]':'[S1]')+'Sin regla: '+r.d.slice(0,38)); }
     }
     else if(h==='JENNIFER CORREDOR' && /TOPOGRAFIA|SIRIUS/.test(D) && /OJO SECO/.test(mNorm(r.as||''))){   /* solo con OJO SECO en el asunto (norma 27/11/2026) */
@@ -11137,7 +11150,8 @@ document.getElementById('btnCalc').addEventListener('click', ()=>{
       // Una regla aprendida MANDA sobre el valor de la ficha: es la forma de corregir una
       // tarifa mal pactada sin esperar al cierre. Queda firmada, con motivo, y el acta dice
       // que reemplazó el valor de la ficha para que nadie la aplique sin darse cuenta.
-      if(!/sin regla/i.test(fx.regla||'') && !/norma aprendida/i.test(fx.regla||'') && !/\((un ojo|ambos ojos)\)/i.test(fx.regla||'') && !ladoDe(h, fx.pago, fx.regla)){
+      if(!/sin regla/i.test(fx.regla||'') && !/norma aprendida/i.test(fx.regla||'') && !/\((un ojo|ambos ojos)\)/i.test(fx.regla||'') && !ladoDe(h, fx.pago, fx.regla)
+         && !(window.fhActiva && window.fhActiva() && !(Math.round(fx.pago||0)>0) && String(fx.regla||'').trim())){
         const nr2 = (typeof normaDe==='function') ? normaDe(h, fx.det, fx.emp) : null;
         if(nr2 && Math.round(nr2.pago)!==Math.round(fx.pago||0)){
           const kA = sc==='Cirugía' ? (esMut?'CIRM':'CIRP') : (sc==='Sede 2'?'S2':'S1');
@@ -23052,7 +23066,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 74';
+  var VER = '2026-12-28 · 75';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
