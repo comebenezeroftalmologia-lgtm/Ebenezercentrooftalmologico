@@ -8499,7 +8499,7 @@ function liquidarV4(recs, actos, actosAll){
                    no se paga: el quirófano de esa franja ya se pagó una vez. Así está en la hoja
                    real (Nalieth 26/10 pm, 18/11 am, 18/11 pm y 25/11 pm no le aparecen porque
                    esas franjas son de Néstor; el 10/11 pm sí, porque ahí no hay jornada de nadie). */
-                if(anOtro(iso,fr,h)){ try{ if(window.fhActiva && window.fhActiva() && typeof window.fhExtraPendiente==='function') window.fhExtraPendiente(get(h), h, iso, fr, o, cfg); }catch(e){} continue; }
+                if(anOtro(iso,fr,h) && !(typeof window.fhExtraTrasplante==='function' && window.fhExtraTrasplante(h,o))){ try{ if(window.fhActiva && window.fhActiva() && typeof window.fhExtraPendiente==='function') window.fhExtraPendiente(get(h), h, iso, fr, o, cfg); }catch(e){} continue; }
                 for(let i=0;i<o.at;i++){ if(o.esp) A.extrasEsp++; else A.extras++; A.sueltos.push(iso+' '+fr);
                   A.sueltosObj.push({f:iso, fr, cir:[...o.cirs].join(', '), pac:o.pacsAt[i]||'', esp:!!o.esp}); }
               }
@@ -8556,7 +8556,7 @@ function liquidarV4(recs, actos, actosAll){
       for(let i=0;i<(A.pactadas||0);i++) lst.push({f:'', fr:'', cir:'', v:cfg.jornada, tipo:'Jornada del turno pactado (sin cirugías registradas)'});
       M.filas.push({fuente:'anestesia', det:A.j+' jornadas de anestesia × $'+cfg.jornada.toLocaleString()+(A.vAdj?(' (+ $'+Number(A.vAdj).toLocaleString()+' por cubrir el turno de otro anestesiólogo)'):'')+' — '+A.jornadas.slice(0,16).join(' · ')+(A.jornadas.length>16?' …':'')+(A.pactadas?' · + '+A.pactadas+' jornada(s) del turno pactado sin cirugías registradas':''), emp:'', pago:v, regla:'Jornada de 6 h por quirófano habilitado', lista:lst}); }
     const vx = A.extras*(cfg.extra||250000) + A.extrasEsp*(cfg.extraEsp||cfg.extra||250000);
-    if(vx){ M.P += vx; M.filas.push({fuente:'anestesia', det:(A.extras+A.extrasEsp)+' paciente(s) extra a la jornada — '+A.sueltos.slice(0,12).join(' · '), emp:'', pago:vx, regla:'Paciente extra ($'+(cfg.extra||250000).toLocaleString()+(A.extrasEsp?' · retina/trasplante $'+(cfg.extraEsp||0).toLocaleString():'')+')',
+    if(vx){ M.P += vx; M.filas.push({fuente:'anestesia', det:(A.extras+A.extrasEsp)+' paciente(s) extra a la jornada — '+A.sueltos.slice(0,12).join(' · '), emp:'', pago:vx, regla:'Paciente extra ($'+(cfg.extra||250000).toLocaleString()+(A.extrasEsp?' · retina/trasplante $'+(cfg.extraEsp||cfg.extra||250000).toLocaleString():'')+')',
       lista:(A.sueltosObj||[]).map(x=>Object.assign({v: x.esp?(cfg.extraEsp||cfg.extra||250000):(cfg.extra||250000), tipo:'Paciente extra'},x))}); }
     if(cfg.consDia || (fechasP.length && fechasP[0]>='2026-10-26')){
       // La agenda es la jornada (regla única para los 7 anestesiólogos, decisión de Pedro Luis 06/11/2026):
@@ -23041,7 +23041,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 67';
+  var VER = '2026-12-28 · 68';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24292,6 +24292,22 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     }catch(e){ return null; }
   };
   window.fhLeerFicha = function(h){ return filasDe(h); };
+  /* ===== v68 · ANESTESIA: EL TRASPLANTE POR FUERA DE LA JORNADA SE PAGA POR PACIENTE (28/12/2026) =====
+     El administrador leyó el renglón de la ficha «PACIENTES EXTRAS A LA JORNADA Y/O TRASPLANTES ·
+     POR PACIENTE» así: el trasplante se paga por paciente. Entonces, cuando un anestesiólogo
+     atiende un trasplante en una franja cuya jornada ya es de otro, no queda pendiente: se paga
+     como paciente extra al valor de su ficha. Solo aplica si SU ficha tiene un renglón por
+     paciente que nombre los trasplantes; lo que no es trasplante sigue saliendo como pendiente. */
+  window.fhExtraTrasplante = function(h, o){
+    try{
+      if(!(window.fhActiva && window.fhActiva())) return false;
+      var d=docDe(h); var F=(d && d.tarifas)||[];
+      if(!F.some(function(t){ return /TRASPLANT/.test(N(t.servicio||'')) && /PACIENTE/.test(N((t.servicio||'')+' '+(t.tipo||''))) && Number(t.valor)>1; })) return false;
+      var A=(o && o.actos)||[]; if(!A.length) return false;
+      return A.every(function(a){ return /QUERATOPLASTIA|TRASPLANT|INJERTO DE CORNEA/.test(N(a.proc||'')); });
+    }catch(e){ return false; }
+  };
+
   /* ===== v67 · ANESTESIA: LO DEL CIRUJANO CON CONVENIO PROPIO NO SE INCLUYE (28/12/2026) =====
      Orden del administrador: «lo de César Atencia no se incluye». Las cirugías de pacientes
      particulares o de prepagada de un cirujano con convenio propio (la clínica no le liquida
