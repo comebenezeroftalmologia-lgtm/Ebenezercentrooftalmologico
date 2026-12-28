@@ -10153,7 +10153,7 @@ function semaforoPintar(){
   if(!box){ box=document.createElement('div'); box.id='semaforo'; }
   { const sr=document.getElementById('sec-resumen'); if(sr && box.parentElement!==sr) sr.insertBefore(box, sr.firstElementChild); }
   const datos=[...(RESULT._datos||[])].sort((a,b)=>(b.cir+b.sed+b.man)-(a.cir+a.sed+a.man));
-  const cf = (typeof CMP!=='undefined' && CMP.filas)? CMP.filas : null;
+  const cf = (typeof CMP!=='undefined' && CMP.filas && !(CMP.archivos||[]).some(a=>a && a.tipo!=='nube'))? CMP.filas : null;   // v76
   let vr = (typeof VRES!=='undefined' && VRES)? VRES : null;
   /* corte cerrado => se muestra congelado, sin alertas (las diferencias viven en el recuadro del candado) */
   if(!window.__corteCerrado){ try{ window.__corteCerrado=JSON.parse(localStorage.getItem('eb_cortes_cerrados')||'{}'); }catch(e){ window.__corteCerrado={}; } }
@@ -22086,7 +22086,7 @@ function pdfResumen(){
   const W = doc.internal.pageSize.getWidth();
   let y = pdfTitulo(doc, 'Resumen de la liquidación', pdfPeriodoTexto(), pdfAmbitoTexto(), 150);
   const datos=[...(RESULT._datos||[])].sort((a,b)=>(b.cir+b.sed+b.man)-(a.cir+a.sed+a.man));
-  const cf = (typeof CMP!=='undefined' && CMP.filas)? CMP.filas : null;
+  const cf = (typeof CMP!=='undefined' && CMP.filas && !(CMP.archivos||[]).some(a=>a && a.tipo!=='nube'))? CMP.filas : null;   // v76
   const body = datos.map((x,i)=>{
     const tot=x.cir+x.sed+(x.man||0); const f=cf? cf.find(z=>z.med===x.m):null;
     const est = !f ? (x.st>0?'Revisar: '+x.st+' sin tarifa':'Liquidado') : f.est==='ok' ? 'Cuadra con lo recibido' : f.est==='falta_recibido' ? 'No viene en lo recibido' : 'Revisar: recibido '+pdfFmt(f.rec);
@@ -23066,7 +23066,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 75';
+  var VER = '2026-12-28 · 76';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
