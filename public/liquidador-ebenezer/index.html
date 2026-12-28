@@ -8327,6 +8327,7 @@ function liquidarV4(recs, actos, actosAll){
     if(!a.anest) continue;
     if(/CANCELAD/i.test(a.estado||'') && /PACIENTE|USUARIO/i.test(a.obs||'')) {}   // el quirófano se habilitó igual
     const h=mHojaDe(a.anest); if(!h || !(REGLAS_DOC[h]&&REGLAS_DOC[h].anest)) continue;
+    if(typeof window.fhAnestNoIncluye==='function' && window.fhAnestNoIncluye(a)) continue;
     const fr = (a.hora && a.hora>='13:00') ? 'pm':'am';
     const k = h+'|'+a.fecha+'|'+fr+'|'+(a.quir||'Q');
     const o = franjas[k] = franjas[k]||{n:0, at:0, esp:0, fecha:a.fecha, fr, h, cirs:new Set(), pacs:[], pacsAt:[], actos:[]};
@@ -23040,7 +23041,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 66';
+  var VER = '2026-12-28 · 67';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24291,6 +24292,23 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     }catch(e){ return null; }
   };
   window.fhLeerFicha = function(h){ return filasDe(h); };
+  /* ===== v67 · ANESTESIA: LO DEL CIRUJANO CON CONVENIO PROPIO NO SE INCLUYE (28/12/2026) =====
+     Orden del administrador: «lo de César Atencia no se incluye». Las cirugías de pacientes
+     particulares o de prepagada de un cirujano con convenio propio (la clínica no le liquida
+     esos honorarios; hoy, César Atencia) tampoco entran en la cuenta del anestesiólogo: ni para
+     jornada, ni como paciente extra, ni como pendiente. Sus pacientes de Mutual sí cuentan.
+     No va por nombre: lo dice la regla de convenio propio del cirujano. */
+  window.fhAnestNoIncluye = function(a){
+    try{
+      if(!(window.fhActiva && window.fhActiva())) return false;
+      if(typeof mHojaDe!=='function' || typeof REGLAS_DOC==='undefined') return false;
+      var hc=mHojaDe(a.cirujano||''); if(!hc) return false;
+      var cf=REGLAS_DOC[hc]; if(!cf || !cf.soloMutual) return false;
+      var g=(typeof v4EmpG==='function') ? v4EmpG(String(a.emp||'')+' '+String(a.ctr||'')) : '';
+      return g!=='M';
+    }catch(e){ return false; }
+  };
+
   /* ===== v66 · ANESTESIA: CIRUGÍA FUERA DE LA JORNADA QUEDA COMO PENDIENTE CLARO (28/12/2026) =====
      Orden del administrador: «déjala pendiente, pero que sean claras, no como que "ya está
      incluido", porque eso no sirve de nada». Cuando un anestesiólogo atiende una sola cirugía en
