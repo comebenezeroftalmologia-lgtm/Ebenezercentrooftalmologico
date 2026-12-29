@@ -23111,7 +23111,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-29 · 87';
+  var VER = '2026-12-29 · 88';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -25215,10 +25215,10 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
      lista con los pacientes que NO coinciden entre el archivo y la herramienta, por médico, con lo de
      ella, lo de la herramienta, la diferencia y el renglón con que la herramienta lo liquidó. Lo que
      coincide solo se cuenta. Lee también las hojas tipo «RESUMEN» (una tabla con columna Médico). */
-  var QR = window.__fhQR = {files:[], det:{}, listo:true};
+  var QR = window.__fhQR = {files:[], det:{}, hoja:{}, listo:true};   // v88: lectura propia, sin tocar el comparativo viejo
   function qrPer(){ var rg=window.__fhRango; return (rg && rg[0] && rg[1]) ? [ymd(rg[0]), ymd(rg[1])] : null; }
   function qrLeer(){
-    var per=qrPer(), fs=QR.files.slice(), i=0; QR.det={}; QR.listo=false;
+    var per=qrPer(), fs=QR.files.slice(), i=0; QR.det={}; QR.hoja={}; QR.listo=false;
     function uno(){
       if(i>=fs.length){ QR.listo=true; try{ qrPintar(); }catch(e){} return Promise.resolve(); }
       var file=fs[i++];
@@ -25243,6 +25243,11 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
             (QR.det[h]=QR.det[h]||[]).push({f:f, pac:String(R[c.p]||'').trim(), srv:String(c.d>=0?(R[c.d]||''):'').trim(), v:Math.round(v)});
           }
         });
+        // hojas «una por médico» (sin columna Médico): las reconoce el lector que ya existe
+        return Promise.resolve().then(function(){ return cmpDetectar(res.hojas, null, function(){}); }).then(function(det){
+          var alts=(det && (det.alts||[det]))||[], ph=alts.filter(function(x){ return x.modo==='porHoja' && (x.filas||[]).some(function(f){ return (f.items||[]).length; }); })[0];
+          if(ph) (ph.filas||[]).forEach(function(f){ var o=QR.hoja[f.med]||(QR.hoja[f.med]={items:[], total:0}); (f.items||[]).forEach(function(x){ o.items.push(x); }); o.total+=Number(((f.nums||[])[0]||{}).v)||0; });
+        }).catch(function(e){ try{ console.error('qué revisar (hojas)', e); }catch(_){} });
       }).catch(function(e){ try{ console.error('qué revisar', e); }catch(_){} }).then(uno);
     }
     return uno();
@@ -25251,19 +25256,18 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
   window.fhQueRevisarLista = function(){
     var out={meds:[], nRev:0, nIg:0, okMeds:[], sinArchivo:[], listo:QR.listo};
     try{
-      if(typeof RESULT==='undefined' || !RESULT || !RESULT.porMedico || typeof CMP==='undefined') return out;
-      var partes=[];
-      (CMP.archivos||[]).forEach(function(a){ var A=(typeof CMP_AMB!=='undefined') ? CMP_AMB.filter(function(x){ return x.k===a.ambito; })[0] : null; ((A && A.partes)||[]).forEach(function(p){ if(partes.indexOf(p)<0) partes.push(p); }); });
-      var meds={}; Object.keys(CMP.det||{}).forEach(function(m){ meds[m]=1; }); Object.keys(QR.det).forEach(function(m){ meds[m]=1; });
+      if(typeof RESULT==='undefined' || !RESULT || !RESULT.porMedico) return out;
+      var partes=[];   // todo lo que se liquidó en esta corrida (la sede elegida arriba)
+      var meds={}; Object.keys(QR.hoja||{}).forEach(function(m){ meds[m]=1; }); Object.keys(QR.det).forEach(function(m){ meds[m]=1; });
       if(!Object.keys(meds).length) return out;
       // 1) lo del archivo y lo de la herramienta, por médico
       var enTabla={};   // filas leídas de una tabla con columna Médico: mandan sobre la hoja suelta que las repite (p. ej. «Anestesia»)
       Object.keys(QR.det).forEach(function(m){ QR.det[m].forEach(function(x){ var k=qrId(x.pac)+'|'+x.v+'|'+x.f; (enTabla[k]=enTabla[k]||{})[m]=1; }); });
-      var DE={}, DS={}, puente={};
+      var DE={}, DS={}, DQ={}, puente={};
       Object.keys(meds).forEach(function(med){
         var E=[], cuenta={};
-        ((CMP.det||{})[med]||[]).forEach(function(x){ if(x.resumen) return; var v=Math.round(x.v||0), f=String(x.f||'').slice(0,10), kt=enTabla[qrId(x.pac)+'|'+v+'|'+f];
-          if(kt && !kt[med]) return;
+        (((QR.hoja||{})[med]||{}).items||[]).forEach(function(x){ if(x.resumen) return; var v=Math.round(x.v||0), f=String(x.f||'').slice(0,10), kt=enTabla[qrId(x.pac)+'|'+v+'|'+f];
+          if(kt && !kt[med]){ DQ[med]=(DQ[med]||0)+v; return; }   // esa fila ya está en la tabla con columna Médico, a nombre de su médico
           E.push({f:f, pac:x.pac||'', srv:x.srv||'', v:v}); var k=qrId(x.pac)+'|'+v; cuenta[k]=(cuenta[k]||0)+1; });
         (QR.det[med]||[]).forEach(function(x){ var k=qrId(x.pac)+'|'+x.v; if(cuenta[k]>0){ cuenta[k]--; return; } E.push(x); });
         var S=[]; try{ S=cruSistema(med, partes)||[]; }catch(e){}
@@ -25272,13 +25276,13 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       });
       // un mismo paciente puede venir con cédula en un lado y solo con el nombre en el otro
       var ident=function(pac){ var c='', n=''; try{ c=cruCed(pac); n=cruNom(pac); }catch(e){} return c || puente[n] || n || ''; };
-      var recDe={}; (CMP.filas||[]).forEach(function(f){ if(f && f.med && f.rec!=null) recDe[f.med]=Number(f.rec)||0; });
+      var recDe={}; Object.keys(QR.hoja||{}).forEach(function(m){ recDe[m]=Number(QR.hoja[m].total)||0; });
       // 2) cruce por paciente
       Object.keys(meds).forEach(function(med){
         var E=DE[med]||[], S=DS[med]||[];
         var tE=E.reduce(function(t,x){ return t+(x.v||0); },0), tH=S.reduce(function(t,x){ return t+(x.v||0); },0);
         // jornadas, rubros o acuerdos que el archivo trae como total sin paciente (solo hojas por médico)
-        var sinPac = (!(QR.det[med]||[]).length && recDe[med]>tE+1) ? Math.round(recDe[med]-tE) : 0;
+        var sinPac = (!(QR.det[med]||[]).length && recDe[med]-(DQ[med]||0)>tE+1) ? Math.round(recDe[med]-(DQ[med]||0)-tE) : 0;
         tE+=sinPac;
         if(!E.length && !tH && !sinPac) return;
         var M={med:med, tE:tE, tH:tH, rows:[], ig:0};
@@ -25312,13 +25316,25 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
   function qrEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   function qrCap(t){ return String(t||'').toLowerCase().replace(/(^|\s)\S/g, function(ch){ return ch.toUpperCase(); }); }
   function qrPintar(){
-    var viejo=document.getElementById('fhQR'); if(viejo) viejo.remove();
-    var mb=document.getElementById('manoBox'); if(!mb || !mb.parentElement) return;
+    ['fhQR','fhQRbar'].forEach(function(id){ var v=document.getElementById(id); if(v) v.remove(); });
+    var sem=document.getElementById('semaforo'); if(!sem || typeof RESULT==='undefined' || !RESULT) return;
+    if(!(window.fhActiva && window.fhActiva())) return;
+    var bar=document.createElement('div'); bar.id='fhQRbar'; bar.className='panel'; bar.style.cssText='margin:0 0 12px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center';
+    var nombres=QR.files.map(function(f){ return qrEsc(f.name); }).join(' · ');
+    bar.innerHTML='<b style="color:var(--brand)">Qué revisar</b><span style="font-size:12.5px;color:var(--muted)">'+(QR.files.length ? nombres+(QR.listo?'':' · leyendo…') : 'Cargue el archivo de la liquidadora y aquí sale solo lo que no coincide. No cambia la liquidación ni se guarda.')+'</span>'
+      +'<span style="margin-left:auto;display:flex;gap:8px"><button class="btn" style="padding:6px 12px;font-size:12.5px" onclick="document.getElementById(\'fhQRfile\').click()">⬆ '+(QR.files.length?'Cargar otro archivo':'Cargar archivo de la liquidadora')+'</button>'
+      +(QR.files.length?'<button class="btn quiet" style="padding:6px 12px;font-size:12.5px" onclick="fhQueRevisarQuitar()">✕ Quitar</button>':'')+'</span>'
+      +'<input type="file" id="fhQRfile" accept=".xlsx,.xlsm,.xls,.csv,.txt,.htm,.html" multiple style="display:none" onchange="fhQueRevisarCargar(this.files)">';
+    sem.insertBefore(bar, sem.firstChild);
+    if(!QR.files.length) return;
     var L=window.fhQueRevisarLista(); QR.ultima=L;
-    if(!L.meds.length && !L.okMeds.length && !L.sinArchivo.length) return;
-    var h='<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between"><div style="font-size:17px;font-weight:700;color:var(--brand)">Qué revisar</div>'
-        +'<button class="btn quiet" style="padding:5px 11px;font-size:12px" onclick="fhQueRevisarCSV()">⬇ Descargar esta lista</button></div>'
-        +'<div style="font-size:13px;margin:4px 0 10px"><b>'+L.nRev.toLocaleString('es-CO')+' por revisar</b> en '+L.meds.length+' médico'+(L.meds.length===1?'':'s')+' · '+L.nIg.toLocaleString('es-CO')+' pacientes coinciden y no hay que mirarlos'+(L.listo?'':' · leyendo el archivo…')+'</div>';
+    var box=document.createElement('div'); box.id='fhQR'; box.className='panel'; box.style.cssText='margin:0 0 14px;padding:14px 16px';
+    if(!L.meds.length && !L.okMeds.length && !L.sinArchivo.length){
+      box.innerHTML='<div style="font-size:13px">'+(QR.listo ? 'En ese archivo no se encontraron pacientes con valor para este corte.' : 'Leyendo el archivo…')+'</div>';
+      sem.insertBefore(box, bar.nextSibling); return;
+    }
+    var h='<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between"><div style="font-size:14px"><b>'+L.nRev.toLocaleString('es-CO')+' por revisar</b> en '+L.meds.length+' médico'+(L.meds.length===1?'':'s')+' · '+L.nIg.toLocaleString('es-CO')+' pacientes coinciden y no hay que mirarlos</div>'
+        +'<button class="btn quiet" style="padding:5px 11px;font-size:12px" onclick="fhQueRevisarCSV()">⬇ Descargar esta lista</button></div><div style="height:8px"></div>';
     L.meds.forEach(function(M){
       var d=M.tH-M.tE;
       h+='<details'+(M.rows.length<=15?' open':'')+' style="border:1px solid var(--line);border-radius:10px;margin:0 0 8px;background:var(--card)"><summary style="cursor:pointer;padding:9px 12px;font-size:13.5px"><b>'+qrEsc(qrCap(M.med))+'</b> · '+M.rows.length+' por revisar · archivo '+qrPlata(M.tE)+' · herramienta '+qrPlata(M.tH)+' · diferencia <b>'+(d>0?'+':'−')+qrPlata(Math.abs(d))+'</b>'+(M.ig?' · '+M.ig+' coinciden':'')+'</summary>'
@@ -25331,8 +25347,8 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     });
     if(L.okMeds.length) h+='<div style="font-size:12.5px;color:var(--muted);margin-top:6px"><b>Coinciden del todo ('+L.okMeds.length+'):</b> '+L.okMeds.map(function(m){ return qrEsc(qrCap(m)); }).join(', ')+'</div>';
     if(L.sinArchivo.length) h+='<div style="font-size:12.5px;color:var(--muted);margin-top:4px"><b>No vienen en el archivo ('+L.sinArchivo.length+'):</b> '+L.sinArchivo.map(function(x){ return qrEsc(qrCap(x.med))+' '+qrPlata(x.tH); }).join(' · ')+'</div>';
-    var box=document.createElement('div'); box.id='fhQR'; box.className='panel'; box.style.cssText='margin:14px 0;padding:14px 16px'; box.innerHTML=h;
-    mb.parentElement.insertBefore(box, mb);
+    box.innerHTML=h;
+    sem.insertBefore(box, bar.nextSibling);
   }
   window.fhQueRevisarPintar = qrPintar;
   window.fhQueRevisarCSV = function(){
@@ -25343,17 +25359,12 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\uFEFF'+filas.join('\r\n')], {type:'text/csv;charset=utf-8'})); a.download='Que revisar.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ try{ URL.revokeObjectURL(a.href); a.remove(); }catch(e){} }, 1500);
     }catch(e){ try{ console.error('qué revisar csv', e); }catch(_){} }
   };
-  // se engancha a la carga y al pintado que ya existen (nada de lo anterior cambia)
-  try{
-    if(typeof window.cmpCargarVarios==='function' && !window.cmpCargarVarios.__qr){
-      var _ccv=window.cmpCargarVarios;
-      window.cmpCargarVarios=function(files){ var arr=[]; try{ for(var i=0;i<files.length;i++) arr.push(files[i]); }catch(e){} var pr=_ccv.apply(this, arguments);
-        return Promise.resolve(pr).then(function(x){ try{ arr.forEach(function(f){ if(QR.files.indexOf(f)<0) QR.files.push(f); }); return qrLeer().then(function(){ return x; }); }catch(e){ return x; } }); };
-      window.cmpCargarVarios.__qr=true;
-    }
-    ['cmpLimpiar','cmpQuitar'].forEach(function(n){ if(typeof window[n]==='function' && !window[n].__qr){ var _f=window[n]; window[n]=function(){ var r=_f.apply(this, arguments); try{ if(n==='cmpLimpiar' || !(CMP.archivos||[]).length){ QR.files=[]; QR.det={}; QR.listo=true; } qrPintar(); }catch(e){} return r; }; window[n].__qr=true; } });
-    if(typeof window.manoPintar==='function' && !window.manoPintar.__qr){ var _mp=window.manoPintar; window.manoPintar=function(){ var r=_mp.apply(this, arguments); try{ qrPintar(); }catch(e){} return r; }; window.manoPintar.__qr=true; }
-  }catch(e){ try{ console.error('qué revisar', e); }catch(_){} }
+  window.fhQueRevisarCargar = function(files){
+    try{ for(var i=0;i<files.length;i++) if(QR.files.indexOf(files[i])<0) QR.files.push(files[i]); }catch(e){}
+    try{ qrPintar(); }catch(e){}
+    return qrLeer();
+  };
+  window.fhQueRevisarQuitar = function(){ QR.files=[]; QR.det={}; QR.hoja={}; QR.listo=true; QR.ultima=null; try{ qrPintar(); }catch(e){} };
 
   /* ===== v58 · ACUERDOS: MANDA LA FICHA (orden del administrador, 23-27/12/2026) =====
      «No es del paciente, sino si el acuerdo existe o no en la ficha técnica.»
