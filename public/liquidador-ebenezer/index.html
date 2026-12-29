@@ -10702,9 +10702,9 @@ function actoCambiar(btn, k, med, pagoActual, sugerido){
 async function actoGuardar(btn, k, med, antes){
   const td=btn.closest('.nacc') || btn.closest('td'), err=td.querySelector('.ederr');
   const vtxt=td.querySelector('.edval').value.trim(), motivo=td.querySelector('.edmot').value.trim();
-  if(vtxt==='' || isNaN(parseFloat(vtxt))){ err.textContent='Escriba cuánto se paga (0 si no se paga).'; err.style.display='block'; return; }
+  if(vtxt==='' || isNaN((window.pesosTxt||parseFloat)(vtxt))){ err.textContent='Escriba cuánto se paga (0 si no se paga).'; err.style.display='block'; return; }
   if(motivo.length<5){ err.textContent='Falta el motivo: sin él no se guarda.'; err.style.display='block'; return; }
-  const v=Math.round(parseFloat(vtxt));
+  const v=Math.round((window.pesosTxt||parseFloat)(vtxt));
   const quien=(typeof USUARIO!=='undefined'&&USUARIO&&USUARIO.nombre)||'?';
   const todos=actoLeer();
   todos[k]={estado:'valor', v, motivo, usuario:quien, fecha:new Date().toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'})};
@@ -12956,9 +12956,9 @@ function itemEditar(el, k, med, pagoActual, sistema){
 async function itemGuardar(btn, k, med, antes){
   const td=btn.closest('td'), err=td.querySelector('.ederr');
   const vtxt=td.querySelector('.edval').value.trim(), motivo=td.querySelector('.edmot').value.trim();
-  if(vtxt==='' || isNaN(parseFloat(vtxt))){ err.textContent='Escriba cuánto se paga (0 si no se paga).'; err.style.display='block'; return; }
+  if(vtxt==='' || isNaN((window.pesosTxt||parseFloat)(vtxt))){ err.textContent='Escriba cuánto se paga (0 si no se paga).'; err.style.display='block'; return; }
   if(motivo.length<5){ err.textContent='Falta el motivo: sin él no se guarda.'; err.style.display='block'; return; }
-  const v=Math.round(parseFloat(vtxt));
+  const v=Math.round((window.pesosTxt||parseFloat)(vtxt));
   const quien=(typeof USUARIO!=='undefined' && USUARIO && USUARIO.nombre)||'?';
   const fecha=new Date().toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'});
   const todos=itemLeer();
@@ -22179,7 +22179,7 @@ function pdfCuadre(){
     <label>Qué se acordó (en sus palabras)</label>
     <textarea id="acTexto" rows="3" style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px" placeholder="Ej.: ptosis de ambos ojos acordada con el Dr. Iván · cortesía autorizada por gerencia · la EPS cambió la tarifa desde agosto"></textarea>
     <label>Valor que se paga por este renglón (obligatorio, en pesos)</label>
-    <input type="number" id="acValor" placeholder="Ej. 1056720 — escriba 0 si no se paga" step="1">
+    <input type="text" inputmode="decimal" id="acValor" placeholder="Ej. 950.000 — escriba 0 si no se paga">
     <div id="acParteRow" style="display:none">
       <label>Qué servicio es</label>
       <select id="acTipoSv" onchange="acTipoCambio()">
@@ -22225,6 +22225,8 @@ function acLeer(){
   try{
     const d = JSON.parse(localStorage.getItem('liq_acuerdos')||'{}');
     let limp = false;
+    /* v94: un acuerdo pegado desde Excel trae saltos de línea y eso dejaba muerto el lápiz de ese renglón */
+    for(const a of Object.values(d)){ if(a && typeof a.texto==='string' && /[\r\n\t]/.test(a.texto)){ a.texto=a.texto.replace(/\s+/g,' ').trim(); limp=true; } }
     for(const [k, a] of Object.entries(d)){
       if(acEsNotaInvalida(a) && (!a || !a.quitado)){
         if(a){
@@ -22428,8 +22430,8 @@ async function edGuardar(btn, med, servicio, uf, antes){
   let motivo = box.querySelector('.edmot').value.trim();
   let alc = (box.querySelector('.edalc')||{}).value || 'linea';
   const err = box.querySelector('.ederr');
-  if(vtxt==='' || isNaN(parseFloat(vtxt))){ err.textContent='Escriba el valor en pesos (0 si no se paga).'; err.style.display='block'; return; }
-  let valor = Math.round(parseFloat(vtxt));
+  if(vtxt==='' || isNaN((window.pesosTxt||parseFloat)(vtxt))){ err.textContent='Escriba el valor en pesos (0 si no se paga).'; err.style.display='block'; return; }
+  let valor = Math.round((window.pesosTxt||parseFloat)(vtxt));
   const userTouched = inpEl.dataset.touched === '1';
 
   // Si el usuario escribe "Posquirúrgico" en el motivo sin elegir cruce con otro médico y sin haber cambiado el valor anterior, se asume cirugía propia ($ 0)
@@ -22614,11 +22616,11 @@ function acTipoCambio(){
   else nota.textContent='Opcional: si lo que se le paga a este médico sale de lo de otro, elíjalo y se le descuenta el mismo valor.';
 }
 async function acGuardar(){
-  const texto=document.getElementById('acTexto').value.trim(), vtxt=document.getElementById('acValor').value.trim();
+  const texto=document.getElementById('acTexto').value.replace(/\s+/g,' ').trim(), vtxt=document.getElementById('acValor').value.trim();
   const err=document.getElementById('acErr');
   if(texto.length<5){ err.textContent='Escriba qué se acordó (al menos unas palabras).'; err.style.display='block'; return; }
-  if(vtxt==='' || isNaN(parseFloat(vtxt))){ err.textContent='El valor es obligatorio: escriba cuánto se paga (0 si no se paga).'; err.style.display='block'; return; }
-  const valor=Math.round(parseFloat(vtxt));
+  if(vtxt==='' || isNaN((window.pesosTxt||parseFloat)(vtxt))){ err.textContent='El valor es obligatorio: escriba cuánto se paga (0 si no se paga).'; err.style.display='block'; return; }
+  const valor=Math.round((window.pesosTxt||parseFloat)(vtxt));
   const alc=document.getElementById('acAlcance').value;
   const quien=(typeof USUARIO!=='undefined' && USUARIO && USUARIO.nombre)||'?';
   const fecha=new Date().toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'});
@@ -23115,7 +23117,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-29 · 93';
+  var VER = '2026-12-29 · 94';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -25510,6 +25512,17 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     }
     if(!poner()){ var _n=0, _t=setInterval(function(){ if(poner() || ++_n>60) clearInterval(_t); }, 500); }
   })();
+
+  /* ===== v94 · «950.000» SON NOVECIENTOS CINCUENTA MIL (29/12/2026) =====
+     El administrador escribió 950.000 en un acuerdo y la herramienta guardó $950: leía el punto
+     como decimal. En pesos el punto es de miles. Acepta 950000, 950.000, 1.250.000 y $ 950.000. */
+  window.pesosTxt = function(t){
+    var s=String(t==null?'':t).replace(/[$\s\u00a0]/g,'');
+    if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s=s.replace(/\./g,'').replace(',','.');
+    else if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s=s.replace(/,/g,'');
+    else s=s.replace(',','.');
+    return parseFloat(s);
+  };
 
   /* ===== v58 · ACUERDOS: MANDA LA FICHA (orden del administrador, 23-27/12/2026) =====
      «No es del paciente, sino si el acuerdo existe o no en la ficha técnica.»
