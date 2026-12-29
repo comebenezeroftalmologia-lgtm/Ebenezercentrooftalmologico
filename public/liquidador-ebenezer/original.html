@@ -23111,7 +23111,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-29 · 85';
+  var VER = '2026-12-29 · 86';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24283,8 +24283,13 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     if(incluidos.length) txt.push('Incluido en el acto (la ficha no lo trae aparte): '+incluidos.join(', '));
     return {pago:decidir?0:pago, regla:txt.join(' · ')+(decidir?' · NO SE PAGA HASTA DECIDIR':''), decidir:decidir};
   }
+  /* v86: una fila sin número de factura no se distingue de la de otro paciente (misma descripción y valor):
+     para esas la marca de «ya usada» se lleva por paciente y fecha, no solo por descripción y valor. */
+  var _usP = {};
+  function usPK(r){ return String(((r.p||'').match(/(\d{5,12})/)||[])[1]||r.p||'')+'|'+String(r.f||'').slice(0,10)+'|'+r.fa+'|'+r.d+'|'+r.t; }
+  function yaUsada(r, usadas){ return !!usadas && (r.fa ? usadas.has(r.fa+'|'+r.d+'|'+r.t) : !!_usP[usPK(r)]); }
   function honDe(lista, h, fecha, usadas){
-    return (lista||[]).filter(function(r){ return !/ANESTESI/.test(N(r.d)+' '+N(r.sv)) && String(r.f||'').slice(0,10)===fecha && (typeof mHojaDe!=='function' || mHojaDe(r.m)===h) && !(usadas && usadas.has(r.fa+'|'+r.d+'|'+r.t)); });
+    return (lista||[]).filter(function(r){ return !/ANESTESI/.test(N(r.d)+' '+N(r.sv)) && String(r.f||'').slice(0,10)===fecha && (typeof mHojaDe!=='function' || mHojaDe(r.m)===h) && !yaUsada(r, usadas); });
   }
   function bilateral(txt, procs){
     var T=N(txt);
@@ -24316,7 +24321,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       if(!(window.fhActiva && window.fhActiva())) return null;
       var kd=h+'|'+a.ced+'|'+a.fecha;
       if(C.actoDia.has(kd)) return {pago:0, regla:'Incluido en el acto del mismo día (un paciente, un día, un médico = un acto)'};
-      if(!_txtDia.__per || _txtDia.__per!==C.actos){ _factDe={}; _txtDia={__per:C.actos}; (C.actos||[]).forEach(function(x){ var k=(typeof mHojaDe==='function'?mHojaDe(x.cirujano):x.cirujano)+'|'+x.ced+'|'+x.fecha; _txtDia[k]=(_txtDia[k]||'')+' '+(x.proc||''); }); }
+      if(!_txtDia.__per || _txtDia.__per!==C.actos){ _factDe={}; _usP={}; _txtDia={__per:C.actos}; (C.actos||[]).forEach(function(x){ var k=(typeof mHojaDe==='function'?mHojaDe(x.cirujano):x.cirujano)+'|'+x.ced+'|'+x.fecha; _txtDia[k]=(_txtDia[k]||'')+' '+(x.proc||''); }); }
       var actTxt=_txtDia[kd]||a.proc||'';
       /* v85 (Cirugía de diciembre): cuando el acto no tiene nada facturado ese día y la cirugía o los
          honorarios se facturaron en los 5 días siguientes (5 y no 7: que no alcance al segundo ojo de la semana siguiente) (sin otro acto ese día), es la misma cirugía:
@@ -24333,7 +24338,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
         if(dF.length){ fF=dF[0]; _factDe[h+'|'+a.ced+'|'+fF]=a.fecha; }
       }
       var procs0=honDe(C.idxProc[a.ced], h, fF, null);
-      var honor=honDe(C.idxHon[a.ced], h, fF, C.usadas).concat(procs0.filter(function(r){ return /HONORARIO/.test(N(r.sv)) && !C.usadas.has(r.fa+'|'+r.d+'|'+r.t); }));
+      var honor=honDe(C.idxHon[a.ced], h, fF, C.usadas).concat(procs0.filter(function(r){ return /HONORARIO/.test(N(r.sv)) && !yaUsada(r, C.usadas); }));
       var procs=procs0.filter(function(r){ return !/HONORARIO/.test(N(r.sv)); });
       var nv=novDia(a.ced, a.fecha, h);
       if(nv && nv.obs && String(a.obs||'').indexOf(nv.obs)<0) a.obs=(a.obs? a.obs+' · ' : '')+nv.obs;   // apuntes de cirugía: la observación del equipo
@@ -24371,7 +24376,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       }
       if(R && /EXTERN/.test(N(a.obs)) && !/COBRAR (LOS )?HONORARIO/.test(N(a.obs))){ R.decidir=false; R.regla+=' · paciente externo (apuntes/agenda): no se liquida'; }
       C.actoDia.add(kd);
-      honor.forEach(function(r){ C.usadas.add(r.fa+'|'+r.d+'|'+r.t); });
+      honor.forEach(function(r){ C.usadas.add(r.fa+'|'+r.d+'|'+r.t); _usP[usPK(r)]=1; });
       R.regla=R.regla+' ['+G.n+']'+(fF!==a.fecha ? ' · facturado el '+fF.slice(8,10)+'/'+fF.slice(5,7) : '');
       registrar(h, a.fecha, a.pac, R);
       return R;
