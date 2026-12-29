@@ -23111,7 +23111,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-29 · 88';
+  var VER = '2026-12-29 · 89';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -23729,8 +23729,29 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     });
     return out;
   }
+  /* v89 (orden del administrador, 29/12/2026: «Mariangela, el valor es de 350 cada jornada»): un médico
+     que se crea en la ficha con un renglón de CONSULTA «POR JORNADA» con valor queda dado de alta solo:
+     su nombre del informe se conecta con la ficha y cada día que atiende es una jornada a ese valor.
+     Solo para médicos que el programa no traía; a los demás no se les toca nada. Nada va por nombre. */
+  function altasDeFicha(activa){
+    try{
+      if(typeof TARIFAS_V2==='undefined' || typeof REGLAS_DOC==='undefined') return;
+      FH.altas = FH.altas || {};
+      var cambio=false;
+      Object.keys(FH.altas).forEach(function(h){ delete TARIFAS_V2[h]; delete REGLAS_DOC[h]; delete FH.altas[h]; cambio=true; });
+      if(activa) (FH.docs||[]).forEach(function(d){
+        if(d.retirado) return;
+        var h=String(d.hoja||d.id||'').trim(); if(!h || TARIFAS_V2[h]!==undefined || REGLAS_DOC[h]!==undefined) return;
+        var fj=(d.tarifas||[]).filter(function(t){ var v=Number(t.valor); return v>1 && /CONSULTA|VALORACION/.test(N(t.servicio)) && /JORNADA/.test(N(String(t.servicio||'')+' '+String(t.tipo||''))) && !/MUTUAL/.test(N(t.empresa)); })[0];
+        if(!fj) return;
+        TARIFAS_V2[h]=[]; REGLAS_DOC[h]={ consP:{t:'jornada', v:Math.round(Number(fj.valor)), modo:'fecha', umbral:1} }; FH.altas[h]=1; cambio=true;
+      });
+      if(cambio && typeof M_MAPA!=='undefined') Object.keys(M_MAPA).forEach(function(k){ delete M_MAPA[k]; });   // que los nombres se vuelvan a conectar
+    }catch(e){ try{ console.error('altas de ficha', e); }catch(_){} }
+  }
   function aplicarV2(activa){
     if(typeof TARIFAS_V2==='undefined') return;
+    altasDeFicha(activa);
     Object.keys(TARIFAS_V2).forEach(function(h){
       if(TARIFAS_V2[h]!==FH.asignado[h]) FH.snapV2[h]=JSON.parse(JSON.stringify(TARIFAS_V2[h]||[]));   // cambió por otro lado: nueva base
       var base=FH.snapV2[h], arr;
