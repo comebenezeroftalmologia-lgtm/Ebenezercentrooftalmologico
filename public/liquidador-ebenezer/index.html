@@ -11248,7 +11248,7 @@ document.getElementById('btnCalc').addEventListener('click', ()=>{
       const _agItem = ORIGEN_AG[h+'|'+fx.fecha+'|'+fx.pac] || '';
       const _clasificarTipoSrv = (f) => {
         if(_esJorORubro) return _rgClean;
-        if(/^CONSULTA INCUMPLIDA/.test(mNorm(f.det||''))) return 'Consultas incumplidas';
+        if(/^CONSULTA INCUMPLIDA/.test(mNorm(f.det||''))) return 'Citas sin atender en SISMA (referencia, no suma)';
         const d = mNorm((f.det||'')+' '+(f.regla||''));
         if(/BONIFICACION|LENTE INTRAOCULAR|\bLIO\b|PANOPTIX|VIVITY|EYECRYL|OPTIFLEX/.test(d) && !/FACO|CATARATA|EXTRACAPSULAR/.test(mNorm(f.det||''))) return 'Bonificación de lentes intraoculares';
         if(/CONSULTA|VALORACION/.test(mNorm(f.det||''))){
@@ -23111,7 +23111,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-29 · 89';
+  var VER = '2026-12-29 · 90';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -25119,8 +25119,8 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       var st=incLeer(ini+'|'+ult, ini, ult);
       if(!st.listo){
         conRenglon.forEach(function(h){ get(h).hallazgos.add('[S1]Consultas incumplidas: '+(st.error
-          ? 'no se pudieron leer las citas de SISMA ('+st.error+'). No están incluidas en este cálculo.'
-          : 'leyendo las citas de SISMA; el tablero se recalcula solo al terminar.')); });
+          ? 'no se pudieron leer las citas de SISMA ('+st.error+'). Son solo de referencia: no cambia el valor.'
+          : 'leyendo las citas de SISMA (solo de referencia).')); });
         return;
       }
       var vino={};
@@ -25142,10 +25142,10 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
           var id=N(c.identificacionpaciente).replace(/[^A-Z0-9]/g,'');
           var k=h+'|'+id+'|'+f; if(visto[k] || visto['c'+c.codigocita]) return; visto[k]=1; visto['c'+c.codigocita]=1;
           if(vino[k]) return;   // el paciente sí aparece ese día con el médico en el informe
-          var M=get(h); M[g==='MUT'?'M':'P'] += row.v;
+          var M=get(h);   // v90: referencia, no suma
           M.filas.push({fuente:'sede', fecha:f+' '+String(c.horacita||'').slice(0,5), pac:String(c.tipoidenficacionpaciente||'CC')+' - '+String(c.identificacionpaciente||'')+' : '+N(String(c.nombrepaciente||'')+' '+String(c.apellidopaciente||'')),
-            det:'CONSULTA INCUMPLIDA: '+String(c.servicio||'').replace(/\s+/g,' ').trim(), emp:String(c.contratoentidad||''), t:0, fa:'', pago:row.v,
-            regla:'Consulta incumplida: la ficha la paga a $ '+row.v.toLocaleString('es-CO')+' cada una'});
+            det:'CONSULTA INCUMPLIDA: '+String(c.servicio||'').replace(/\s+/g,' ').trim(), emp:String(c.contratoentidad||''), t:0, fa:'', pago:0,
+            regla:'Referencia de SISMA: no suma. Las incumplidas se pagan con el número digitado'});
         });
       });
     }catch(e){ try{ console.error('incumplidas', e); }catch(_){} }
@@ -25422,7 +25422,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
         return L.filter(function(a){
           if(!a || a.tipo!=='medico' || a.tipoSv==='descuento') return true;
           if(window.fichaYaPaga && window.fichaYaPaga(med, a)) return false;   // la ficha ya lo paga sola
-          if(/INCUMPLID/.test(N(a.texto||'')) && incRenglon(med)) return false;   // v59: las incumplidas salen de las citas de SISMA, no de un número digitado
+          // v90 (orden del administrador, 29/12/2026: «con las de Alfredo es mejor dejarlo manual»): las incumplidas se pagan con el número digitado; SISMA queda de referencia
           return !!window.fhAcuerdoEnFicha(med, a);                              // la ficha no lo tiene → no cuenta
         });
       }catch(e){ return L; }
