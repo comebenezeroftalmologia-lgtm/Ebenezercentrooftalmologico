@@ -23111,7 +23111,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-29 · 86';
+  var VER = '2026-12-29 · 87';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -25207,7 +25207,153 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       var box=document.createElement('div'); box.id='fhPD'; box.style.cssText='margin:0 0 8px;padding:0 0 8px;border-bottom:1px solid var(--line)'; box.innerHTML=h;
       grid.parentElement.insertBefore(box, grid);
     }catch(e){ try{ console.error('porDecidir', e); }catch(_){} }
+    finally{ try{ if(typeof qrPintar==='function') qrPintar(); }catch(e){} }
   };
+
+  /* ===== v87 · QUÉ REVISAR (orden del administrador, 29/12/2026) =====
+     «Requiero saber qué revisar, no buscar uno por uno.» Al cargar la liquidación recibida, una sola
+     lista con los pacientes que NO coinciden entre el archivo y la herramienta, por médico, con lo de
+     ella, lo de la herramienta, la diferencia y el renglón con que la herramienta lo liquidó. Lo que
+     coincide solo se cuenta. Lee también las hojas tipo «RESUMEN» (una tabla con columna Médico). */
+  var QR = window.__fhQR = {files:[], det:{}, listo:true};
+  function qrPer(){ var rg=window.__fhRango; return (rg && rg[0] && rg[1]) ? [ymd(rg[0]), ymd(rg[1])] : null; }
+  function qrLeer(){
+    var per=qrPer(), fs=QR.files.slice(), i=0; QR.det={}; QR.listo=false;
+    function uno(){
+      if(i>=fs.length){ QR.listo=true; try{ qrPintar(); }catch(e){} return Promise.resolve(); }
+      var file=fs[i++];
+      return cmpLeerArchivo(file, function(){}).then(function(res){
+        (res.hojas||[]).forEach(function(hj){
+          var rows=hj.rows||[], ih=-1, c=null;
+          for(var r=0;r<Math.min(rows.length,8) && ih<0;r++){
+            var cab=(rows[r]||[]).map(function(x){ return N(x).replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim(); });
+            var iMed=cab.indexOf('MEDICO'), iPac=-1, iVal=-1, iFec=-1, iDet=-1;
+            cab.forEach(function(t,j){ if(iPac<0 && /PACIENTE/.test(t)) iPac=j; if(/VALOR HONORARIO/.test(t)) iVal=j; if(iFec<0 && /^FECHA SERVICIO$|^FECHA$/.test(t)) iFec=j; if(iDet<0 && /DETALLE/.test(t)) iDet=j; });
+            if(iMed>=0 && iPac>=0 && iVal>=0 && iFec>=0){ ih=r; c={m:iMed,p:iPac,v:iVal,f:iFec,d:iDet}; }
+          }
+          if(ih<0) return;
+          for(var r2=ih+1;r2<rows.length;r2++){
+            var R=rows[r2]||[], med=String(R[c.m]||'').trim(); if(!med) continue;
+            var f=''; try{ f=String(cmpFecha(R[c.f])||'').slice(0,10); }catch(e){}
+            if(!/^\d{4}-\d{2}-\d{2}$/.test(f)) continue;
+            if(per && (f<per[0] || f>per[1])) continue;
+            var v=0; try{ v=Number(cmpNum(R[c.v]))||0; }catch(e){}
+            var h=null; try{ h=mHojaDe(med); }catch(e){}
+            h=h||N(med);
+            (QR.det[h]=QR.det[h]||[]).push({f:f, pac:String(R[c.p]||'').trim(), srv:String(c.d>=0?(R[c.d]||''):'').trim(), v:Math.round(v)});
+          }
+        });
+      }).catch(function(e){ try{ console.error('qué revisar', e); }catch(_){} }).then(uno);
+    }
+    return uno();
+  }
+  function qrId(pac){ var c='', n=''; try{ c=cruCed(pac); n=cruNom(pac); }catch(e){} return c || n || ''; }
+  window.fhQueRevisarLista = function(){
+    var out={meds:[], nRev:0, nIg:0, okMeds:[], sinArchivo:[], listo:QR.listo};
+    try{
+      if(typeof RESULT==='undefined' || !RESULT || !RESULT.porMedico || typeof CMP==='undefined') return out;
+      var partes=[];
+      (CMP.archivos||[]).forEach(function(a){ var A=(typeof CMP_AMB!=='undefined') ? CMP_AMB.filter(function(x){ return x.k===a.ambito; })[0] : null; ((A && A.partes)||[]).forEach(function(p){ if(partes.indexOf(p)<0) partes.push(p); }); });
+      var meds={}; Object.keys(CMP.det||{}).forEach(function(m){ meds[m]=1; }); Object.keys(QR.det).forEach(function(m){ meds[m]=1; });
+      if(!Object.keys(meds).length) return out;
+      // 1) lo del archivo y lo de la herramienta, por médico
+      var enTabla={};   // filas leídas de una tabla con columna Médico: mandan sobre la hoja suelta que las repite (p. ej. «Anestesia»)
+      Object.keys(QR.det).forEach(function(m){ QR.det[m].forEach(function(x){ var k=qrId(x.pac)+'|'+x.v+'|'+x.f; (enTabla[k]=enTabla[k]||{})[m]=1; }); });
+      var DE={}, DS={}, puente={};
+      Object.keys(meds).forEach(function(med){
+        var E=[], cuenta={};
+        ((CMP.det||{})[med]||[]).forEach(function(x){ if(x.resumen) return; var v=Math.round(x.v||0), f=String(x.f||'').slice(0,10), kt=enTabla[qrId(x.pac)+'|'+v+'|'+f];
+          if(kt && !kt[med]) return;
+          E.push({f:f, pac:x.pac||'', srv:x.srv||'', v:v}); var k=qrId(x.pac)+'|'+v; cuenta[k]=(cuenta[k]||0)+1; });
+        (QR.det[med]||[]).forEach(function(x){ var k=qrId(x.pac)+'|'+x.v; if(cuenta[k]>0){ cuenta[k]--; return; } E.push(x); });
+        var S=[]; try{ S=cruSistema(med, partes)||[]; }catch(e){}
+        DE[med]=E; DS[med]=S;
+        E.concat(S).forEach(function(x){ var c='', n=''; try{ c=cruCed(x.pac); n=cruNom(x.pac); }catch(e){} if(c && n && !puente[n]) puente[n]=c; });
+      });
+      // un mismo paciente puede venir con cédula en un lado y solo con el nombre en el otro
+      var ident=function(pac){ var c='', n=''; try{ c=cruCed(pac); n=cruNom(pac); }catch(e){} return c || puente[n] || n || ''; };
+      var recDe={}; (CMP.filas||[]).forEach(function(f){ if(f && f.med && f.rec!=null) recDe[f.med]=Number(f.rec)||0; });
+      // 2) cruce por paciente
+      Object.keys(meds).forEach(function(med){
+        var E=DE[med]||[], S=DS[med]||[];
+        var tE=E.reduce(function(t,x){ return t+(x.v||0); },0), tH=S.reduce(function(t,x){ return t+(x.v||0); },0);
+        // jornadas, rubros o acuerdos que el archivo trae como total sin paciente (solo hojas por médico)
+        var sinPac = (!(QR.det[med]||[]).length && recDe[med]>tE+1) ? Math.round(recDe[med]-tE) : 0;
+        tE+=sinPac;
+        if(!E.length && !tH && !sinPac) return;
+        var M={med:med, tE:tE, tH:tH, rows:[], ig:0};
+        var conCed=E.filter(function(x){ var c=''; try{ c=cruCed(x.pac); }catch(e){} return !!c; }).length;
+        if(E.length && conCed<E.length/2){
+          // se liquida por jornada (anestesia): no hay paciente con quien cruzar; se muestran los totales
+          if(Math.abs(tE-tH)>1) M.rows.push({tipo:'jor', pac:'Por jornada: '+E.length+' renglones en el archivo', f:'', vE:tE, vH:tH, regla:(S.filter(function(x){ return x.v>0; }).map(function(x){ return String(x.srv||'').slice(0,160); }).join(' · ')).slice(0,330)});
+        } else {
+          var A={}, B={};
+          S.forEach(function(x){ var k=ident(x.pac); var o=A[k]||(A[k]={v:0, f:x.f, pac:x.pac, srv:x.srv, regla:'', vmax:-1}); o.v+=Math.round(x.v||0); if(Math.round(x.v||0)>o.vmax){ o.vmax=Math.round(x.v||0); o.regla=x.reglaRaw||x.regla||''; o.srv=x.srv; o.f=x.f||o.f; } if(!o.pac) o.pac=x.pac; });
+          E.forEach(function(x){ var k=ident(x.pac); var o=B[k]||(B[k]={v:0, f:x.f, pac:x.pac, srv:x.srv}); o.v+=x.v||0; if(!o.f) o.f=x.f; });
+          if(sinPac){ var o0=B['']||(B['']={v:0, f:'', pac:'', srv:'Total sin paciente en el archivo'}); o0.v+=sinPac; }
+          var ks={}; Object.keys(A).forEach(function(k){ ks[k]=1; }); Object.keys(B).forEach(function(k){ ks[k]=1; });
+          Object.keys(ks).forEach(function(k){
+            var a=A[k], b=B[k], vH=a?a.v:0, vE=b?b.v:0;
+            if(Math.abs(vH-vE)<=10){ if(vH>0 || vE>0) M.ig++; return; }   // hasta $10 es redondeo
+            M.rows.push({tipo: !b?'soloH':(!a?'soloE':'dist'), pac: k ? ((b&&b.pac)||(a&&a.pac)||k) : '(jornadas, rubros o acuerdos, sin paciente)', f:(b&&b.f)||(a&&a.f)||'', vE:vE, vH:vH, srvE:b?b.srv:'', srvH:a?a.srv:'', regla:a?a.regla:''});
+          });
+        }
+        M.rows.sort(function(x,y){ return Math.abs(y.vH-y.vE)-Math.abs(x.vH-x.vE); });
+        out.nIg+=M.ig;
+        if(M.rows.length){ out.meds.push(M); out.nRev+=M.rows.length; } else out.okMeds.push(med);
+      });
+      Object.keys(RESULT.porMedico).forEach(function(med){ if(meds[med]) return; var t=0; try{ t=(cruSistema(med, partes)||[]).reduce(function(s2,x){ return s2+(x.v||0); },0); }catch(e){} if(t>0) out.sinArchivo.push({med:med, tH:t}); });
+      out.meds.sort(function(x,y){ return Math.abs(y.tH-y.tE)-Math.abs(x.tH-x.tE); });
+      out.sinArchivo.sort(function(x,y){ return y.tH-x.tH; });
+    }catch(e){ try{ console.error('qué revisar', e); }catch(_){} }
+    return out;
+  };
+  function qrPlata(n){ return '$ '+Math.round(n||0).toLocaleString('es-CO'); }
+  function qrEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function qrCap(t){ return String(t||'').toLowerCase().replace(/(^|\s)\S/g, function(ch){ return ch.toUpperCase(); }); }
+  function qrPintar(){
+    var viejo=document.getElementById('fhQR'); if(viejo) viejo.remove();
+    var mb=document.getElementById('manoBox'); if(!mb || !mb.parentElement) return;
+    var L=window.fhQueRevisarLista(); QR.ultima=L;
+    if(!L.meds.length && !L.okMeds.length && !L.sinArchivo.length) return;
+    var h='<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between"><div style="font-size:17px;font-weight:700;color:var(--brand)">Qué revisar</div>'
+        +'<button class="btn quiet" style="padding:5px 11px;font-size:12px" onclick="fhQueRevisarCSV()">⬇ Descargar esta lista</button></div>'
+        +'<div style="font-size:13px;margin:4px 0 10px"><b>'+L.nRev.toLocaleString('es-CO')+' por revisar</b> en '+L.meds.length+' médico'+(L.meds.length===1?'':'s')+' · '+L.nIg.toLocaleString('es-CO')+' pacientes coinciden y no hay que mirarlos'+(L.listo?'':' · leyendo el archivo…')+'</div>';
+    L.meds.forEach(function(M){
+      var d=M.tH-M.tE;
+      h+='<details'+(M.rows.length<=15?' open':'')+' style="border:1px solid var(--line);border-radius:10px;margin:0 0 8px;background:var(--card)"><summary style="cursor:pointer;padding:9px 12px;font-size:13.5px"><b>'+qrEsc(qrCap(M.med))+'</b> · '+M.rows.length+' por revisar · archivo '+qrPlata(M.tE)+' · herramienta '+qrPlata(M.tH)+' · diferencia <b>'+(d>0?'+':'−')+qrPlata(Math.abs(d))+'</b>'+(M.ig?' · '+M.ig+' coinciden':'')+'</summary>'
+        +'<div style="overflow:auto;padding:0 10px 10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:var(--muted)"><th style="padding:4px 6px">Paciente</th><th style="padding:4px 6px">Fecha</th><th style="padding:4px 6px;text-align:right">Archivo</th><th style="padding:4px 6px;text-align:right">Herramienta</th><th style="padding:4px 6px;text-align:right">Diferencia</th><th style="padding:4px 6px">Cómo lo liquidó la herramienta</th></tr></thead><tbody>';
+      M.rows.forEach(function(r){
+        var df=r.vH-r.vE, que = r.tipo==='soloE' ? 'No está en la herramienta'+(r.srvE?' · en el archivo: '+String(r.srvE).slice(0,90):'') : (r.tipo==='soloH' ? 'No está en el archivo · ' : '')+String(r.regla||r.srvH||'').slice(0,230);
+        h+='<tr style="border-top:1px solid var(--line);vertical-align:top"><td style="padding:5px 6px">'+qrEsc(String(r.pac).slice(0,64))+'</td><td style="padding:5px 6px;white-space:nowrap">'+qrEsc(r.f?r.f.slice(8,10)+'/'+r.f.slice(5,7):'')+'</td><td style="padding:5px 6px;text-align:right;white-space:nowrap">'+qrPlata(r.vE)+'</td><td style="padding:5px 6px;text-align:right;white-space:nowrap">'+qrPlata(r.vH)+'</td><td style="padding:5px 6px;text-align:right;white-space:nowrap"><b>'+(df>0?'+':'−')+qrPlata(Math.abs(df))+'</b></td><td style="padding:5px 6px;color:#444">'+qrEsc(que)+'</td></tr>';
+      });
+      h+='</tbody></table></div></details>';
+    });
+    if(L.okMeds.length) h+='<div style="font-size:12.5px;color:var(--muted);margin-top:6px"><b>Coinciden del todo ('+L.okMeds.length+'):</b> '+L.okMeds.map(function(m){ return qrEsc(qrCap(m)); }).join(', ')+'</div>';
+    if(L.sinArchivo.length) h+='<div style="font-size:12.5px;color:var(--muted);margin-top:4px"><b>No vienen en el archivo ('+L.sinArchivo.length+'):</b> '+L.sinArchivo.map(function(x){ return qrEsc(qrCap(x.med))+' '+qrPlata(x.tH); }).join(' · ')+'</div>';
+    var box=document.createElement('div'); box.id='fhQR'; box.className='panel'; box.style.cssText='margin:14px 0;padding:14px 16px'; box.innerHTML=h;
+    mb.parentElement.insertBefore(box, mb);
+  }
+  window.fhQueRevisarPintar = qrPintar;
+  window.fhQueRevisarCSV = function(){
+    try{
+      var L=QR.ultima||window.fhQueRevisarLista(), q=function(t){ return '"'+String(t==null?'':t).replace(/"/g,'""')+'"'; };
+      var filas=[['Médico','Paciente','Fecha','Archivo','Herramienta','Diferencia','Cómo lo liquidó la herramienta'].map(q).join(';')];
+      L.meds.forEach(function(M){ M.rows.forEach(function(r){ filas.push([M.med, r.pac, r.f, r.vE, r.vH, r.vH-r.vE, r.tipo==='soloE' ? 'No está en la herramienta · '+(r.srvE||'') : (r.tipo==='soloH'?'No está en el archivo · ':'')+(r.regla||r.srvH||'')].map(q).join(';')); }); });
+      var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\uFEFF'+filas.join('\r\n')], {type:'text/csv;charset=utf-8'})); a.download='Que revisar.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ try{ URL.revokeObjectURL(a.href); a.remove(); }catch(e){} }, 1500);
+    }catch(e){ try{ console.error('qué revisar csv', e); }catch(_){} }
+  };
+  // se engancha a la carga y al pintado que ya existen (nada de lo anterior cambia)
+  try{
+    if(typeof window.cmpCargarVarios==='function' && !window.cmpCargarVarios.__qr){
+      var _ccv=window.cmpCargarVarios;
+      window.cmpCargarVarios=function(files){ var arr=[]; try{ for(var i=0;i<files.length;i++) arr.push(files[i]); }catch(e){} var pr=_ccv.apply(this, arguments);
+        return Promise.resolve(pr).then(function(x){ try{ arr.forEach(function(f){ if(QR.files.indexOf(f)<0) QR.files.push(f); }); return qrLeer().then(function(){ return x; }); }catch(e){ return x; } }); };
+      window.cmpCargarVarios.__qr=true;
+    }
+    ['cmpLimpiar','cmpQuitar'].forEach(function(n){ if(typeof window[n]==='function' && !window[n].__qr){ var _f=window[n]; window[n]=function(){ var r=_f.apply(this, arguments); try{ if(n==='cmpLimpiar' || !(CMP.archivos||[]).length){ QR.files=[]; QR.det={}; QR.listo=true; } qrPintar(); }catch(e){} return r; }; window[n].__qr=true; } });
+    if(typeof window.manoPintar==='function' && !window.manoPintar.__qr){ var _mp=window.manoPintar; window.manoPintar=function(){ var r=_mp.apply(this, arguments); try{ qrPintar(); }catch(e){} return r; }; window.manoPintar.__qr=true; }
+  }catch(e){ try{ console.error('qué revisar', e); }catch(_){} }
 
   /* ===== v58 · ACUERDOS: MANDA LA FICHA (orden del administrador, 23-27/12/2026) =====
      «No es del paciente, sino si el acuerdo existe o no en la ficha técnica.»
