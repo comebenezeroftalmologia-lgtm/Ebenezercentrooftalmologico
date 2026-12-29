@@ -7826,10 +7826,10 @@ const REGLAS_DOC = {
     {re:/TUMOR.*PARPADO|PARPADO.*TUMOR|RESECCION TUMOR/, PART:400000}] },
  'OSCAR TEHERAN': { consP:{t:'pct',f:0.7}, cirPct:0.7, cirFijas:[
     // ficha: trabeculoplastia prepagada $450.000 / $900.000 · particular $500.000 / $1.000.000 · EPS Sura $450.000
-    {re:/TRABECULOPLASTIA/, P1:450000, P:900000, PART1:500000, PART:1000000, S:450000},
+    {re:/TRABECULOPLASTIA/, P1:450000, P:900000, PART1:500000, PART:1000000, S:450000, bilDefFh:true},
     // ficha: iridotomía-iridoplastia-capsulotomía prepagada $300.000 / $600.000 · particular $430.000 / $860.000
     //        EPS Sura $150.000 / $262.500 · Mutual $55.000
-    {re:/IRIDOTOMIA|IRIDOPLAST|CAPSULOTOMIA/, P1:300000, P:600000, PART1:430000, PART:860000, S1:150000, S:262500, M:55000, bilDef:true},
+    {re:/IRIDOTOMIA|IRIDOPLAST|CAPSULOTOMIA/, P1:300000, P:600000, PART1:430000, PART:860000, S1:150000, S:262500, M:55000, bilDef:true, bilDefFh:false},
     // ficha Mutual B40: láser micropulsado transescleral $350.000 «se liquida por paciente»
     {re:/CICLOFOTOCOAGULA/, M:350000},
     // trabeculectomía PyP: se viene pagando $900.000 (decisión anterior). La ficha dice particular + válvula $3.000.000,
@@ -7992,7 +7992,8 @@ function v4CirFija(cfg, proc, emp, q){
     const nq = typeof q==='function' ? q(t.re) : (q||1);
     const txtUni = /UNILATERAL|UN SOLO OJO|\(OJO (DERECHO|IZQUIERDO)\)/.test(D);
     // bilDef: la ficha dice que «casi siempre es ambos ojos» y el informe no trae el ojo
-    const bil = /BILATERAL|AMBOS OJOS/.test(D) || nq>=2 || (t.bilDef && !txtUni);
+    const _bd = (window.fhActiva && window.fhActiva() && t.bilDefFh!==undefined) ? t.bilDefFh : t.bilDef;
+    const bil = /BILATERAL|AMBOS OJOS/.test(D) || nq>=2 || (_bd && !txtUni);
     const uni = txtUni || !bil;
     const elegir = (k1, k, nota) => {
       if(uni && t[k1]!==undefined) return {v:t[k1], nota, lado:'un ojo'};
@@ -8122,6 +8123,8 @@ function liquidarV4(recs, actos, actosAll){
     if(/MUTUAL/.test(mNorm(String(r.e||'')+' '+String(r.ct||'')))) continue;
     const _k = (((String(r.p||'').match(/(\d{5,12})/)||[])[1])||mNorm(String(r.p||'')))+'|'+String(r.f||'').slice(0,10)+'|'+_dx.replace(/\s+/g,'');
     _octCop.set(_k,(_octCop.get(_k)||0)+1);
+    const _kA = (((String(r.p||'').match(/(\d{5,12})/)||[])[1])||mNorm(String(r.p||'')))+'|'+String(r.f||'').slice(0,10)+'|'+mNorm(String(r.as||r.d||'')).replace(/\s+/g,'');
+    _octCop.set('A|'+_kA,(_octCop.get('A|'+_kA)||0)+1);
   }
   // cédulas a solo dígitos: en estadísticas a veces vienen con letras (PA - AC243810)
   // y sin esto no cruzan con el informe → se pagaba doble la refractiva.
@@ -8694,7 +8697,7 @@ function liquidarV4(recs, actos, actosAll){
       rx._homologado = rx.t;
     }
   }
-  const gruposHon={}, gruposQ={}, gruposBil={}, gruposPl={};
+  const gruposHon={}, gruposQ={}, gruposBil={}, gruposPl={}, gruposHonG={};
   // días de jornada de consulta Mutual (médicos que la ficha paga por jornada): día de la semana pactado
   // con al menos «min» consultas Mutual de su especialidad atendidas ese día
   const jornM={};
@@ -8730,6 +8733,7 @@ function liquidarV4(recs, actos, actosAll){
        y el médico quedaba corto (27/11/2026, capsulotomía de Alfredo: $380.925 en vez de
        $1.142.775). Ahora se SUMAN los renglones de honorarios del mismo acto. */
     gruposHon[k0]={hon:(((gruposHon[k0]||{}).hon)||0)+(r.t||0), n:(((gruposHon[k0]||{}).n)||0)+1};
+    gruposHonG[k0]=v4EmpG(r.e+' '+r.ct);
   }
   // apoyo diagnóstico/terapéutico: el informe a veces exporta la misma fila dos (o más) veces
   // (mismo médico, fecha, paciente, código, detalle, factura y valor, sin ningún campo distinto).
@@ -8754,7 +8758,7 @@ function liquidarV4(recs, actos, actosAll){
     if(esCirUf(r)) continue;
     if(/MEDICAMENTOS|FARMACIA|INSUMOS|DISPENSAC/.test(mNorm(r.sv||''))) continue;
     let h0=mHojaDe(r.m);
-    if(!h0 && /AGENDA/i.test(r.m||'') && /CAMPO VISUAL/i.test((r.d||'')+' '+(r.sv||''))) h0='ANA ALVAREZ'; if(!h0 && /KATERINE/i.test(r.m||'') && /ORTOPTIC/i.test(mNorm((r.d||'')+' '+(r.sv||'')))) h0='ANA ELLES'; if(!h0 && /MAIRENA/.test(mNorm(r.m||'')) && String(r.f||'').slice(0,10)>='2026-10-26') h0='ANALITH BARRIGA';
+    if(!h0 && /AGENDA/i.test(r.m||'') && /CAMPO VISUAL/i.test((r.d||'')+' '+(r.sv||''))) h0='ANA ALVAREZ'; if(!h0 && /KATERINE/i.test(r.m||'') && /ORTOPTIC/i.test(mNorm((r.d||'')+' '+(r.sv||'')))) h0='ANA ELLES'; if(!h0 && /MAIRENA/.test(mNorm(r.m||'')) && String(r.f||'').slice(0,10)>='2026-10-26' && !(window.fhActiva && window.fhActiva() && !/TOMOGRAF|ANGIOGRAF|FOTOGRAF|CAMPO VISUAL|ECOGRAF|PAQUIMETR|TOPOGRAF|BIOMETR|RECUENTO|MICROSCOP/.test(mNorm((r.d||'')+' '+(r.sv||''))))) h0='ANALITH BARRIGA';
     if(!h0 || !dkAplica(r)) continue;
     dkTotal.set(dkClave(h0,r), (dkTotal.get(dkClave(h0,r))||0)+1);
   }
@@ -8779,12 +8783,13 @@ function liquidarV4(recs, actos, actosAll){
     if(esCirUf(r)){ marcar(r._src, (esLente(r)||esProced(r))? 'quirofano' : 'insumos_quirofano'); continue; }
     if(/MEDICAMENTOS|FARMACIA|INSUMOS|DISPENSAC/.test(mNorm(r.sv||''))){ marcar(r._src,'medicamentos'); continue; } // no son honorarios
     let h=mHojaDe(r.m);
-    if(!h && /AGENDA/i.test(r.m||'') && /CAMPO VISUAL/i.test((r.d||'')+' '+(r.sv||''))) h='ANA ALVAREZ'; if(!h && /KATERINE/i.test(r.m||'') && /ORTOPTIC/i.test(mNorm((r.d||'')+' '+(r.sv||'')))) h='ANA ELLES'; if(!h && /MAIRENA/.test(mNorm(r.m||'')) && String(r.f||'').slice(0,10)>='2026-10-26') h='ANALITH BARRIGA';
+    if(!h && /AGENDA/i.test(r.m||'') && /CAMPO VISUAL/i.test((r.d||'')+' '+(r.sv||''))) h='ANA ALVAREZ'; if(!h && /KATERINE/i.test(r.m||'') && /ORTOPTIC/i.test(mNorm((r.d||'')+' '+(r.sv||'')))) h='ANA ELLES'; if(!h && /MAIRENA/.test(mNorm(r.m||'')) && String(r.f||'').slice(0,10)>='2026-10-26' && !(window.fhActiva && window.fhActiva() && !/TOMOGRAF|ANGIOGRAF|FOTOGRAF|CAMPO VISUAL|ECOGRAF|PAQUIMETR|TOPOGRAF|BIOMETR|RECUENTO|MICROSCOP/.test(mNorm((r.d||'')+' '+(r.sv||''))))) h='ANALITH BARRIGA';
     if(!h){ marcar(r._src,'sin_ficha'); continue; }
     marcar(r._src,'liquidado_sede');   // entra a la liquidación; abajo puede cambiar de destino
     const M=get(h), cfg=REGLAS_DOC[h]||{}, RM=REGLAS_MES[h]||{};
     const g=v4EmpG(r.e+' '+r.ct);
-    if(dkAplica(r) && !(cfg.unaPorPaciente && cfg.unaPorPaciente.test(mNorm((r.d||"")+" "+(r.sv||""))))){
+    if(dkAplica(r) && !(cfg.unaPorPaciente && cfg.unaPorPaciente.test(mNorm((r.d||"")+" "+(r.sv||""))))
+       && !(window.fhActiva && window.fhActiva() && g!=='M' && cfg.cirFijas && v4GrupoProc(mNorm((r.d||'')+' '+(r.sv||''))) && v4CirFija(cfg, r.d, r.e+' '+r.ct, 1))){
       const dk = dkClave(h,r);
       const dkTot = dkTotal.get(dk)||1;
       const dkI = (dkSeen.get(dk)||0)+1; dkSeen.set(dk, dkI);
@@ -8931,10 +8936,21 @@ function liquidarV4(recs, actos, actosAll){
               : (fj.nota+v4Lado(fj));
           }
           else if(cpS){
-            const tieneHon = (grupo && grupo.hon!==undefined) || esHon;
-            const base = grupo && grupo.hon!==undefined ? grupo.hon : (r.t||0);
-            pago=Math.round(cfg.cirPct*base);
-            if(tieneHon) regla=(cfg.cirPct*100)+'% del rubro honorarios del acto ('+money(base)+')';
+            let tieneHon = (grupo && grupo.hon!==undefined) || esHon;
+            let base = grupo && grupo.hon!==undefined ? grupo.hon : (r.t||0);
+            let _pc = cfg.cirPct;
+            if(window.fhActiva && window.fhActiva()){
+              const _pf = window.fhPctServicio ? window.fhPctServicio(h, r.d, g) : 0;
+              if(_pf>0) _pc=_pf;
+              if(!tieneHon){
+                let _hb=0; const _bil=/BILATERAL|AMBOS OJOS/.test(D) || (gruposQ[k]||0)>=2;
+                for(const _k2 in gruposHon){ if(_k2!==k && _k2.startsWith(h+'|') && _k2.endsWith('|'+gp) && gruposHonG[_k2]===g && gruposHon[_k2].hon>0){
+                  const _v=gruposHon[_k2].hon; _hb = !_hb ? _v : (_bil ? Math.max(_hb,_v) : Math.min(_hb,_v)); } }
+                if(_hb>0){ base=_hb; tieneHon=true; }
+              }
+            }
+            pago=Math.round(_pc*base);
+            if(tieneHon) regla=Math.round(_pc*100)+'% del rubro honorarios del acto ('+money(base)+')';
             else { regla=(cfg.cirPct*100)+'% del TOTAL facturado ('+money(base)+') — revisar: la factura no separa honorarios';
               if(pago>0){
                 M.hallazgos.add((g==='M'?'[S2]':'[S1]')+'REVISAR — '+(r.d||'').slice(0,44)+' ('+(r.e||'')+'): se pagó el '+(cfg.cirPct*100)+'% sobre el TOTAL facturado porque la factura no separa el rubro de honorarios del cirujano. Puede incluir sala, insumos o lente: pedir la factura discriminada.');
@@ -8985,6 +9001,10 @@ function liquidarV4(recs, actos, actosAll){
         pago=0; regla='Control posquirúrgico: incluido en la cirugía';
         M.filas.push({fuente:'sede',fecha:r.f,pac:r.p,det:r.d,emp:r.e,t:r.t,fa:r.fa,pago,regla}); continue;
       }
+    }
+    if(g!=='M' && esCons && window.fhActiva && window.fhActiva() && /POSQUIRURGIC/.test(mNorm(r.ct||''))){
+      pago=0; regla='Control posquirúrgico: incluido en la cirugía';
+      M.filas.push({fuente:'sede',fecha:r.f,pac:r.p,det:r.d,emp:r.e,t:r.t,fa:r.fa,pago,regla}); continue;
     }
     if(g!=='M' && esCons){
       const c=v4Consulta(cfg, r, g);
@@ -9072,8 +9092,9 @@ function liquidarV4(recs, actos, actosAll){
           pago=cfg.octFlat; regla='Lectura de angiotomografía a $'+cfg.octFlat.toLocaleString()+' (por paciente en Sede Principal)';
         }
       } else {
-        const _kEst = _ced0+'|'+r.f.slice(0,10)+'|'+mNorm(String(r.d||'')).replace(/\s+/g,'');
-        const _tot = (typeof _octCop!=='undefined' && _octCop.get(_kEst))||1;
+        const _fhT = !!(window.fhActiva && window.fhActiva());
+        const _kEst = _ced0+'|'+r.f.slice(0,10)+'|'+mNorm(String(_fhT ? (r.as||r.d||'') : (r.d||''))).replace(/\s+/g,'');
+        const _tot = (typeof _octCop!=='undefined' && _octCop.get((_fhT?'A|':'')+_kEst))||1;
         const _n = ((M._uppT=M._uppT||new Map()).get(_kEst)||0)+1; M._uppT.set(_kEst,_n);
         const _paga = !(cfg.unaPorPaciente && cfg.unaPorPaciente.test(D)) || _n===1 || (_n===2 && _tot>=3);
         if(_paga){
@@ -23083,7 +23104,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 81';
+  var VER = '2026-12-28 · 82';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24373,6 +24394,27 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       (d.tarifas||[]).forEach(function(t){ var n=Number(t.valor);
         if(RE_PQX.test(N(t.servicio||'')) && /MUTUAL/.test(N(t.empresa||'')) && isFinite(n) && n>1) v=Math.max(v, Math.round(n)); });
       return v;
+    }catch(e){ return 0; }
+  };
+  /* v82 · porcentaje propio de un servicio en la ficha para un tipo de empresa (p. ej. «PLASTIA DE
+     CANALICULOS LAGRIMALES · SURA PAC · 60 % sobre el rubro de honorarios»). 0 si la ficha no lo trae. */
+  window.fhPctServicio = function(h, det, g){
+    try{
+      if(!(window.fhActiva && window.fhActiva()) || !h) return 0;
+      var d=docDe(h); if(!d) return 0; var D=N(det||''), out=0;
+      (d.tarifas||[]).forEach(function(t){
+        var n=Number(t.valor); if(!(isFinite(n) && n>0 && n<=1)) return;
+        var e=N(t.empresa||'');
+        var okG = (g==='S') ? (/SURA/.test(e) && !/SEGUROS|POLIZA|PREPAGAD|PARTICULAR/.test(e))
+                : (g==='M') ? /MUTUAL/.test(e)
+                : (/PREPAGAD|PARTICULAR/.test(e));
+        if(!okG) return;
+        var tk=N(t.servicio||'').split(' ').filter(function(w){ return w.length>=6; });
+        if(tk.length<2) return;
+        for(var i=0;i<tk.length;i++){ if(D.indexOf(tk[i].slice(0,9))<0) return; }
+        out=n;
+      });
+      return out;
     }catch(e){ return 0; }
   };
   /* v78 · valor de la consulta de neuroftalmología Mutual según la ficha del médico (0 si no la trae) */
