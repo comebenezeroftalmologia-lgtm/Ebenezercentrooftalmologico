@@ -9163,7 +9163,13 @@ function liquidarV4(recs, actos, actosAll){
     else {
       const [v,rg]=mPredecir(r.m,r.d,r.sv,r.e+' '+r.ct,r.q,r.t,false);
       pago=v||0; regla=rg||'';
-      if(v===null && rg!=='porcentual' && (r.t||0)>0) M.hallazgos.add((v4EmpG(r.e+' '+r.ct)==='M'?'[S2]':'[S1]')+'Sin regla: '+(r.d||'').slice(0,38));
+      let _inclH=false;
+      if(v===null && window.fhActiva && window.fhActiva() && g!=='M' && !/HONORARIO/i.test(r.d||'')){
+        const _tk=mNorm(r.d||'').split(' ').filter(w=>w.length>=6).slice(0,3);
+        if(_tk.length>=2) _inclH = recs.some(x=>x!==r && /HONORARIO/i.test(x.d||'') && String(x.f||'').slice(0,10)===String(r.f||'').slice(0,10) && x.p===r.p && mHojaDe(x.m)===h && _tk.filter(w=>mNorm(x.d||'').indexOf(w.slice(0,8))>=0).length>=2);
+      }
+      if(_inclH){ pago=0; regla='Incluido en los honorarios del procedimiento'; }
+      else if(v===null && rg!=='porcentual' && (r.t||0)>0) M.hallazgos.add((v4EmpG(r.e+' '+r.ct)==='M'?'[S2]':'[S1]')+'Sin regla: '+(r.d||'').slice(0,38));
     }
     if(r._homologado && pago > 0) regla += ' · valor homologado de misma empresa y condición ('+money(r._homologado)+', pendiente facturación)';
     M[g==='M'?'M':'P']+=pago;
@@ -11189,7 +11195,7 @@ document.getElementById('btnCalc').addEventListener('click', ()=>{
       // tarifa mal pactada sin esperar al cierre. Queda firmada, con motivo, y el acta dice
       // que reemplazó el valor de la ficha para que nadie la aplique sin darse cuenta.
       if(!/sin regla/i.test(fx.regla||'') && !/norma aprendida/i.test(fx.regla||'') && !/\((un ojo|ambos ojos)\)/i.test(fx.regla||'') && !ladoDe(h, fx.pago, fx.regla)
-         && !(window.fhActiva && window.fhActiva() && !(Math.round(fx.pago||0)>0) && String(fx.regla||'').trim())){
+         && !(window.fhActiva && window.fhActiva())){
         const nr2 = (typeof normaDe==='function') ? normaDe(h, fx.det, fx.emp) : null;
         if(nr2 && Math.round(nr2.pago)!==Math.round(fx.pago||0)){
           const kA = sc==='Cirugía' ? (esMut?'CIRM':'CIRP') : (sc==='Sede 2'?'S2':'S1');
@@ -23104,7 +23110,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 82';
+  var VER = '2026-12-28 · 83';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
