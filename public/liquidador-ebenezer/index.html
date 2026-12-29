@@ -8863,7 +8863,7 @@ function liquidarV4(recs, actos, actosAll){
       const grupo = gruposHon[k];
       const kMes = /PLASTIA|PLUG|TAPON/.test(gp) ? h+'|'+ced+'|'+gp : null; // plastia/plug: un solo pago en el período aunque la fila del procedimiento y la de honorarios vengan con fechas distintas
       if(gp==='PLASTIA DE CANALICULO' && window.fhActiva && window.fhActiva() && /PLUG|TAPON/.test(mNorm(r.d||'')) && gruposPl[k]){
-        pago=0; regla='Tapón de la plastia de canalículos: incluido en la plastia (la ficha paga la plastia por paciente)'; }   // v75
+        pago=0; regla='Incluido en la plastia de canalículos'; }   // v75
       else if(actoDia.has(h+'|'+ced+'|'+r.f.slice(0,10))){ pago=0; regla='Incluido en el acto quirúrgico ya liquidado'; }
       else if(M._dedup[k] || (kMes && M._dedup[kMes])){ pago=0; regla='Mismo acto ya liquidado (fila duplicada del procedimiento)';
         // el mismo procedimiento facturado dos veces el mismo día con OTRO valor (segundo ojo a menor tarifa) son dos actos:
@@ -8983,7 +8983,7 @@ function liquidarV4(recs, actos, actosAll){
         if(c.jornada){ const d=r.f.slice(0,10);
           const _kj=d+'|'+(((r.p||'').match(/(\d{5,12})/)||[])[1]||String(r.p||'')); M._jorPac=M._jorPac||{};
           if(!(window.fhActiva && window.fhActiva()) || !M._jorPac[_kj]){ M._jorPac[_kj]=1; M.jornCons[d]=(M.jornCons[d]||0)+1; }
-          else regla='Cubierta por jornada de consulta (mismo paciente repetido ese día: cuenta una sola vez)'; }
+          else regla='Cubierta por jornada de consulta'; }
       } else { const [v,rg]=mPredecir(r.m,r.d,r.sv,r.e+' '+r.ct,r.q,r.t,false); pago=v||0; regla=rg; if(v===null&&rg!=='porcentual') M.hallazgos.add((v4EmpG(r.e+' '+r.ct)==='M'?'[S2]':'[S1]')+'Sin regla: '+r.d.slice(0,38)); }
     }
     else if(h==='JENNIFER CORREDOR' && /TOPOGRAFIA|SIRIUS/.test(D) && /OJO SECO/.test(mNorm(r.as||''))){   /* solo con OJO SECO en el asunto (norma 27/11/2026) */
@@ -9087,12 +9087,14 @@ function liquidarV4(recs, actos, actosAll){
       // Pedro Herrera 30/09/2026: «los valores que tiene la liquidadora son los que son»). No cuentan para el mínimo de la jornada.
       if(J.neuro && /NEURO/.test(D0)){ const kN=(((r.p||'').match(/(\d{5,12})/)||[])[1]||r.p)+'|'+f0; M._neu=M._neu||new Set();
         const _fhN = !!(window.fhActiva && window.fhActiva());
-        const _vN = (_fhN && window.fhNeuroValor && window.fhNeuroValor(h)) || J.neuro;
+        const _fvN = (_fhN && window.fhNeuroValor) ? window.fhNeuroValor(h) : 0;
+        const _vN = _fvN>1 ? _fvN : J.neuro;
         // en día de jornada (miércoles) se paga una consulta de neuro por paciente; el lunes de neuro, cada cargo (así liquida la liquidadora)
-        if(esJornM(h,f0) && M._neu.has(kN)){ pago=0; regla='Segundo cargo de neuro del mismo paciente en día de jornada: se paga uno'; }
+        if(_fvN<0){ pago=0; regla='Incluida en el rubro de consulta Mutual'; }
+        else if(esJornM(h,f0) && M._neu.has(kN)){ pago=0; regla='Segundo cargo de neuro del mismo paciente en día de jornada: se paga uno'; }
         else if(_fhN && esJornM(h,f0) && (((M._neuJ=M._neuJ||{})[f0])||0)<2){ M._neu.add(kN); M._neuJ[f0]=(M._neuJ[f0]||0)+1;
-          pago=0; regla='Incluida en la jornada de consulta Mutual del '+f0+' (la ficha suma 2 pacientes de neuro por agenda)'; }
-        else { M._neu.add(kN); pago=_vN; regla='Consulta neuroftalmología Mutual a $'+_vN.toLocaleString('es-CO')+(_fhN?' (ficha)':''); } }
+          pago=0; regla='Incluida en la jornada de consulta Mutual del '+f0; }
+        else { M._neu.add(kN); pago=_vN; regla='Consulta neuroftalmología Mutual a $'+_vN.toLocaleString('es-CO'); } }
       else if(esJornM(h,f0) && (!J.filtro || J.filtro.test(D0))){ pago=0; regla='Incluida en la jornada de consulta Mutual del '+f0; }
       else { pago=0; regla='Consulta Mutual fuera de la jornada de la ficha: no se liquida a este médico (si la atendió otro, use «Reasignar»)';
         M.hallazgos.add('[S2]Consultas Mutual a nombre de este médico en días que no son su jornada: no se liquidan aquí. Si otro médico cubrió la agenda, use «Reasignar» para pagárselas a quien las atendió.'); }
@@ -9125,7 +9127,7 @@ function liquidarV4(recs, actos, actosAll){
       } else {
         const fjM=v4CirFija(cfg, r.d, r.e+' '+r.ct, Math.max(r.q||1, _cdb?2:0)); pago=fjM.v; regla=fjM.nota+v4Lado(fjM);
       }
-      if(_cdb && pago>0) regla+=' · ambos ojos según el archivo depurado de la sede (el informe trae cantidad 1)';
+
       if(h==='ANALITH BARRIGA' && /TOMOGRAF/.test(D)) M.hallazgos.add('[S2]Lectura de tomografías Mutual ($22.500 por paciente): la ficha pide liquidar solo los estudios confirmados dentro de los 9 días hábiles, incluidos los de las agendas de Yina Blanco y Mairena Jaraba. Verifique con la agenda de estudios cuáles se leyeron a tiempo.');
     }
     else {
@@ -23072,7 +23074,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 79';
+  var VER = '2026-12-28 · 80';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24369,9 +24371,10 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     try{
       if(!(window.fhActiva && window.fhActiva()) || !h) return 0;
       var d=docDe(h); if(!d) return 0; var v=0;
+      var hay=false;
       (d.tarifas||[]).forEach(function(t){ var n=Number(t.valor);
-        if(/NEURO/.test(N(t.servicio||'')) && /MUTUAL/.test(N(t.empresa||'')) && isFinite(n) && n>1) v=Math.round(n); });
-      return v;
+        if(/NEURO/.test(N(t.servicio||'')) && /MUTUAL/.test(N(t.empresa||''))){ hay=true; if(isFinite(n) && n>1) v=Math.round(n); } });
+      return v>1 ? v : (hay ? -1 : 0);      // -1: la ficha la trae sin valor aparte (va dentro del rubro)
     }catch(e){ return 0; }
   };
   /* registro crudo del informe: ¿es un posquirúrgico de Mutual de un médico cuya ficha lo paga? */
