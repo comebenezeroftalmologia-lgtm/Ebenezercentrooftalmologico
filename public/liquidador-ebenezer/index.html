@@ -7716,7 +7716,16 @@ function mPredecir(med, det, serv, emp, cant, totalFila, esCir){
     const pct = TARIFAS_V2[h].filter(t=>mGtar(t)==='P' && t.valor<=1 && t.valor>=0.3);
     if(pct.length && totalFila){
       const fijos = cands.filter(c=>c[2].valor>1 && c[0]>=2);
-      if(!fijos.length) return [Math.round(pct[0].valor*totalFila), Math.round(pct[0].valor*100)+'% de los honorarios facturados ('+money(totalFila)+')'];
+      if(!fijos.length){
+        let _pv = pct[0].valor;
+        if(window.fhActiva && window.fhActiva()){
+          const _gen = (typeof REGLAS_DOC!=='undefined' && REGLAS_DOC[h] && REGLAS_DOC[h].cirPct) ? REGLAS_DOC[h].cirPct : null;
+          const _noProp = pct.filter(t=>!/PACIENTES? DE(L| LA)? ?(DR|DOCTOR)|PROPIOS/.test(mNorm((t.servicio||'')+' '+(t.tipo||''))));
+          if(_gen && pct.some(t=>Math.abs(Number(t.valor)-_gen)<0.0001)) _pv = _gen;
+          else if(_noProp.length) _pv = _noProp[0].valor;
+        }
+        return [Math.round(_pv*totalFila), Math.round(_pv*100)+'% de los honorarios facturados ('+money(totalFila)+')'];
+      }
     }
   }
   const AYUDA = /TONOGRAF|TOPOGRAF|PAQUIMETR|CAMPIMETR|BIOMETR|GONIOSCOP|RETINOGRAF|TOMOGRAF|ANGIOGRAF|ECOGRAF|MICROSCOPIA|RECUENTO|OCT\b/;
@@ -23074,7 +23083,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-28 · 80';
+  var VER = '2026-12-28 · 81';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
