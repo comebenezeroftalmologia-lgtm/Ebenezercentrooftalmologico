@@ -8482,6 +8482,7 @@ function liquidarV4(recs, actos, actosAll){
       for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1)){
         const iso=isoD(d);
         for(const fr of ['am','pm']){
+          if(typeof window.fhJornadaNo==='function' && window.fhJornadaNo(h, iso, fr)) continue;   // v95
           let L = porFr[iso+'|'+fr]||[];
           if(cfg.unico && L.length>1) L=[{fecha:iso, fr, at:L.reduce((m,o)=>Math.max(m,o.at),0), esp:L.some(o=>o.esp)?1:0,
                     cirs:new Set(L.flatMap(o=>[...o.cirs])), pacsAt:L.flatMap(o=>o.pacsAt), actos:L.flatMap(o=>o.actos||[]), n:L.reduce((m,o)=>m+o.n,0)}];
@@ -23117,7 +23118,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-29 · 94';
+  var VER = '2026-12-29 · 95';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -25522,6 +25523,22 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     else if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s=s.replace(/,/g,'');
     else s=s.replace(',','.');
     return parseFloat(s);
+  };
+
+  /* ===== v95 · JORNADA DE ANESTESIA QUE NO SE HIZO (29/12/2026) =====
+     Orden del administrador: «Las jornadas de Judith… el 18 ella decidió no venir… ahí dice que las
+     liquida, cambia eso». El turno pactado se paga aunque no haya cirugías registradas (regla que
+     sigue), salvo que quede marcado que ese día el anestesiólogo no vino. La marca es un acuerdo
+     del médico (tipoSv «jornada_no», con la fecha y la franja), guardado en la nube para todos:
+     sale en su tarjeta en $0 con el motivo y se deshace con «quitar». */
+  window.fhJornadaNo = function(h, iso, fr){
+    try{
+      if(!(window.fhActiva && window.fhActiva()) || typeof acLeer!=='function') return false;
+      return Object.values(acLeer()).some(function(a){
+        return a && !a.quitado && a.tipo==='medico' && a.tipoSv==='jornada_no' && a.med===h && a.f===iso &&
+               (!a.frs || !a.frs.length || a.frs.indexOf(fr)>=0);
+      });
+    }catch(e){ return false; }
   };
 
   /* ===== v58 · ACUERDOS: MANDA LA FICHA (orden del administrador, 23-27/12/2026) =====
