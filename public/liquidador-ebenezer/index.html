@@ -23115,7 +23115,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-29 · 92';
+  var VER = '2026-12-29 · 93';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -25476,6 +25476,40 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
       });
     }catch(e){ try{ console.error('socio', e); }catch(_){} }
   };
+
+  /* ===== v93 · EL MÉDICO QUE LA HERRAMIENTA LIQUIDA NO SE ESCONDE (29/12/2026) =====
+     Cuando las tres partes del mes ya tienen una liquidación guardada, el tablero dejaba por fuera
+     al médico que no estaba en ese guardado, aunque la herramienta sí le liquidara (César Atencia,
+     incluido por orden del administrador después de que Cirugía ya se había guardado). Ahora el
+     médico con valor liquidado sigue en el tablero con su valor. Solo con la ficha activa
+     (diciembre 2026 en adelante): los meses cerrados de antes quedan igual. */
+  (function(){
+    function poner(){
+      if(!window.CIE || typeof CIE.aplicar!=='function') return false;
+      if(CIE.aplicar.__nuevoOk) return true;
+      var inner=CIE.aplicar;
+      var env=function(datos, sede){
+        var vivos=[];
+        try{ if(window.fhActiva && window.fhActiva()) (datos||[]).forEach(function(x){
+          var t=Math.round((x.cir||0)+(x.sed||0)+(x.man||0));
+          if(t) vivos.push([x,{cir:x.cir,cirM:x.cirM,sed:x.sed,sedM:x.sedM,man:x.man,st:x.st,nor:x.nor}]);
+        }); }catch(e){}
+        var r=inner.call(this, datos, sede);
+        try{
+          var falta=false;
+          vivos.forEach(function(p){ var x=p[0], v=p[1]; if(datos.indexOf(x)>=0) return;
+            x.cir=v.cir; x.cirM=v.cirM; x.sed=v.sed; x.sedM=v.sedM; x.man=v.man; x.st=v.st; x.nor=v.nor; datos.push(x); falta=true; });
+          if(falta) datos.sort(function(a,b){ return String(a.m).localeCompare(String(b.m)); });
+        }catch(e){}
+        /* el médico que solo viene del guardado llega sin lista de nombres y la tarjeta se rompía */
+        try{ (datos||[]).forEach(function(x){ if(x && x.d && !x.d.nombres) x.d.nombres=new Set(); }); }catch(e){}
+        return r;
+      };
+      env.__nuevoOk=1; if(inner.__recalMandaOk) env.__recalMandaOk=1;
+      CIE.aplicar=env; return true;
+    }
+    if(!poner()){ var _n=0, _t=setInterval(function(){ if(poner() || ++_n>60) clearInterval(_t); }, 500); }
+  })();
 
   /* ===== v58 · ACUERDOS: MANDA LA FICHA (orden del administrador, 23-27/12/2026) =====
      «No es del paciente, sino si el acuerdo existe o no en la ficha técnica.»
