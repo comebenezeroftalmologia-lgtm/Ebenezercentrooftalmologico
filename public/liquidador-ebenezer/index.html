@@ -9346,6 +9346,7 @@ function liquidarV4(recs, actos, actosAll){
       M.filas.push({fuente:'cirugia',fecha:r.f,pac:r.p,det:r.d,emp:r.e,t:r.t,fa:r.fa,pago:v,regla:rg}); }
   }
   try{ if(typeof window.fhIncumplidas==='function') window.fhIncumplidas(get, recs); }catch(e){}
+  try{ if(typeof window.fhSocio==='function') window.fhSocio(R, get); }catch(e){}
   try{ if(typeof window.fhRevisar==='function') window.fhRevisar(R); }catch(e){}
   try{ if(typeof window.fhCompararCirugia==='function') setTimeout(window.fhCompararCirugia, 50); }catch(e){}
   return R;
@@ -23114,7 +23115,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
    actualizar sin perder nada de lo guardado. */
 (function(){
   if(window.__verSello) return; window.__verSello = true;
-  var VER = '2026-12-29 · 91';
+  var VER = '2026-12-29 · 92';
   window.LIQ_VER = VER;
   function poner(){
     if(document.getElementById('verSello')) return true;
@@ -24650,6 +24651,8 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
      jornada, ni como paciente extra, ni como pendiente. Sus pacientes de Mutual sí cuentan.
      No va por nombre: lo dice la regla de convenio propio del cirujano. */
   window.fhAnestNoIncluye = function(a){
+    return false;   // v92 (orden del administrador, 29/12/2026: «Incluye a César Atencia»): sus cirugías sí cuentan para la jornada del anestesiólogo
+
     try{
       if(!(window.fhActiva && window.fhActiva())) return false;
       if(typeof mHojaDe!=='function' || typeof REGLAS_DOC==='undefined') return false;
@@ -25435,6 +25438,44 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
     return qrLeer();
   };
   window.fhQueRevisarQuitar = function(){ QR.files=[]; QR.det={}; QR.hoja={}; QR.listo=true; QR.ultima=null; try{ qrPintar(); }catch(e){} };
+
+  /* ===== v92 · CIRUGÍA COMPARTIDA (orden del administrador, 29/12/2026: «Incluye a César Atencia») =====
+     La ficha de la Dra. Ana María dice del RETINOBLASTOMA: «este valor se liquida a Dra. Ana María y a
+     Dr. César» (Mutual) y «70 % dividido en 2 (mitad para Dra. Ana y mitad para Dr. Atencia)». El libro
+     y el informe solo nombran a un cirujano, así que la herramienta le pagaba a uno solo. Ahora, cuando
+     a un médico se le liquida un retinoblastoma con un renglón que nombra a otro médico, a ese otro se
+     le liquida lo que dice SU ficha (Mutual: su valor de un ojo o de ambos; porcentaje: la otra mitad).
+     Se lee de la ficha; nada va por nombre. El examen bajo anestesia no entra: la ficha no lo dice. */
+  window.fhSocio = function(R, get){
+    try{
+      if(!(window.fhActiva && window.fhActiva())) return;
+      var F=window.__FH && window.__FH.docs; if(!F || !R) return;
+      var activos=F.filter(function(d){ return !d.retirado; });
+      activos.forEach(function(d){
+        var h=String(d.hoja||d.id||'').trim(), M=R[h]; if(!M || !M.filas) return;
+        var palabras={};
+        (d.tarifas||[]).forEach(function(t){
+          if(!/RETINOBLASTOMA/.test(N(String(t.servicio||'')+' '+String(t.tipo||'')))) return;
+          var o=N(t.obs||''), m=o.match(/SE LIQUIDA A .*? Y A (?:DRA?|DOCTORA?)\.? *([A-Z]{4,})/) || o.match(/Y MITAD PARA (?:DRA?|DOCTORA?)\.? *([A-Z]{4,})/);
+          if(m) palabras[m[1]]=1;
+        });
+        var socios=activos.filter(function(x){ if(x===d) return false; var nom=' '+N(String(x.hoja||'')+' '+String(x.nombre||''))+' '; return Object.keys(palabras).some(function(w){ return nom.indexOf(' '+w+' ')>=0; }); });
+        if(socios.length!==1) return;
+        var ds=socios[0], hs=String(ds.hoja||ds.id||'').trim();
+        var filasS=(ds.tarifas||[]).filter(function(t){ return Number(t.valor)>1 && /RETINOBLASTOMA/.test(N(String(t.servicio||'')+' '+String(t.tipo||''))) && /MUTUAL/.test(N(t.empresa)); });
+        var valS=function(bil){ var L=filasS.filter(function(t){ return /BILATERAL/.test(N(String(t.servicio||'')+' '+String(t.tipo||'')))===bil; }); return L.length ? L[0] : null; };
+        M.filas.slice().forEach(function(fx){
+          var v0=Math.round(Number(fx.pago)||0); if(fx.fuente!=='cirugia' || !(v0>0) || !/RETINOBLASTOMA/.test(N(fx.regla||''))) return;
+          var esPct=/\d+ ?% DE /.test(N(fx.regla||'')), esMut=(typeof v4EmpG==='function') && v4EmpG(String(fx.emp||''))==='M', v=0, rg='';
+          if(esPct){ v=v0; rg=String(fx.regla||'').replace(/ \[[^\]]*\]$/,''); }
+          else if(esMut){ var t=valS(/BILATERAL/.test(N(fx.regla||''))); if(t){ v=Math.round(Number(t.valor)); rg='Ficha: '+String(t.servicio||'')+' · '+String(t.tipo||'')+' · '+String(t.empresa||'')+' → $'+v.toLocaleString('es-CO'); } }
+          if(!(v>0)) return;
+          var Ms=get(hs); Ms[esMut?'M':'P'] += v;
+          Ms.filas.push({fuente:'cirugia', fecha:fx.fecha, pac:fx.pac, det:fx.det, emp:fx.emp, t:0, fa:'', pago:v, regla:rg+' · cirugía compartida con '+h});
+        });
+      });
+    }catch(e){ try{ console.error('socio', e); }catch(_){} }
+  };
 
   /* ===== v58 · ACUERDOS: MANDA LA FICHA (orden del administrador, 23-27/12/2026) =====
      «No es del paciente, sino si el acuerdo existe o no en la ficha técnica.»
