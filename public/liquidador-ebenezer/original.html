@@ -10350,6 +10350,7 @@ function semaforoPintar(){
     </div>
   </div>`;
   semFiltrar(); panelAplicar();
+  try{ if(typeof window.fhPorDecidir==='function') window.fhPorDecidir(); }catch(e){}
   // si había un médico abierto (p. ej. tras guardar un cambio que vuelve a liquidar), se reabre en el mismo sitio
   if(!semAbrir._m){ const c0=document.querySelector('#semGrid .semcard[data-est=ambar]')||document.querySelector('#semGrid .semcard'); if(c0){ semAbrir._sinScroll=true; semAbrir._m=null; try{ semAbrir(c0.dataset.m); }catch(e){} semAbrir._sinScroll=false; } }
   const _ab = semAbrir._m;
@@ -25058,6 +25059,7 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
   }
   function idPac(p){ return N(String(p||'').split(':')[0].split(' - ').pop()).replace(/[^A-Z0-9]/g,''); }
   window.fhIncumplidas = function(get, recs){
+    try{ window.__fhRecsUlt = recs; }catch(e){}
     try{
       if(!(window.fhActiva && window.fhActiva())) return;
       var F=window.__FH && window.__FH.docs; if(!F) return;
@@ -25101,6 +25103,85 @@ function acQuitarMedico(k){ const todos=acLeer(); const a=todos[k]; if(!a) retur
         });
       });
     }catch(e){ try{ console.error('incumplidas', e); }catch(_){} }
+  };
+
+  /* ===== v84 · POR DECIDIR (orden del administrador, 28/12/2026) =====
+     «Que las muestres porque si no se olvida.» Quien tiene servicios en el corte y la ficha no
+     deja liquidarlo todavía sale arriba de la lista como «Por decidir», con lo que dice su ficha.
+     Sale: la ficha marcada `pendiente` (aunque esté retirada) y la ficha sin ningún valor escrito.
+     No suma en la liquidación. Se resuelve en la ficha técnica. Nada va por nombre. */
+  function pdNom(t){ return N(String(t||'').replace(/\([^()]*\)\s*$/,'')).replace(/\b(DRA?|DOCTORA?)\b\.?/g,' ').replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim(); }
+  window.fhPorDecidirLista = function(){
+    var out=[];
+    try{
+      if(!(window.fhActiva && window.fhActiva())) return out;
+      var F=window.__FH && window.__FH.docs, recs=window.__fhRecsUlt; if(!F || !recs || !recs.length) return out;
+      var porNom={};
+      var amb=String((document.getElementById('sede')||{}).value||'');
+      recs.forEach(function(r){
+        if(amb){   // solo lo del ámbito que se está liquidando
+          var qx = String(r.uf||'')==='QUIROFANOS Y SALAS DE PARTO', mut=false;
+          try{ mut = (typeof v4EmpG==='function') && v4EmpG(String(r.e||'')+' '+String(r.ct||''))==='M'; }catch(e){}
+          if(/Cirug/i.test(amb) ? !qx : /Sede 2/i.test(amb) ? (qx || !mut) : (qx || mut)) return;
+        }
+        var crudo=String((r._src && r._src.medico) || r.m || ''); if(!crudo || /AGENDA/i.test(crudo)) return;
+        var k=pdNom(crudo); if(!k) return;
+        var o=porNom[k]||(porNom[k]={crudo:crudo, n:0, dias:{}, pac:{}});
+        var f=String(r.f||'').slice(0,10); o.n++; o.dias[f]=1; o.pac[String(r.p||'')+'|'+f]=1;
+      });
+      var nombres=Object.keys(porNom);
+      F.forEach(function(d){
+        var T=(d.tarifas||[]).filter(function(t){ return Number(t.valor)>0; });
+        var SV=d.sin_valor||[];
+        var marcada = !!d.pendiente, sinValor = !d.retirado && !T.length && SV.length>0;
+        if(!marcada && !sinValor && d.retirado) return;
+        var hoja=String(d.hoja||d.id||'').trim(), kH=pdNom(hoja), kN=pdNom(d.nombre||''), wH=kH.split(' ').filter(function(w){ return w.length>2 && !/^(OPTOMETRA|OPTOMETRIA|OFTALMOLOG[OA])$/.test(w); });
+        var n=0, dias={}, pac={}, nSuelto=0;
+        nombres.forEach(function(k){
+          var o=porNom[k], h=null; try{ h=(typeof mHojaDe==='function') ? mHojaDe(o.crudo) : null; }catch(e){}
+          var pal=(' '+k+' ');
+          var es = (h && h===hoja) || (kN && k===kN) || (!h && wH.length>=2 && wH.every(function(w){ return pal.indexOf(' '+w+' ')>=0; }));
+          if(!es) return;
+          if(!h) nSuelto+=o.n;
+          if(!marcada && !sinValor && h) return;   // ficha con valor y nombre conectado: la liquida el motor
+          n+=o.n; Object.keys(o.dias).forEach(function(x){ dias[x]=1; }); Object.keys(o.pac).forEach(function(x){ pac[x]=1; });
+        });
+        if(!n) return;
+        var txt;
+        if(!marcada && !sinValor){
+          // la ficha ya tiene valor, pero su nombre en el informe no quedó conectado: que no se pierda
+          if(!nSuelto) return;
+          txt='La ficha ya tiene valor, pero todavía no se le está liquidando: su nombre en el informe no quedó conectado con la ficha.';
+        } else if(T.length){
+          var t0=T.slice().sort(function(a,b){ return Number(b.valor)-Number(a.valor); })[0], v=Math.round(Number(t0.valor));
+          var de=[t0.servicio, t0.tipo].filter(function(x){ return String(x||'').trim(); }).join(' · ').toLowerCase();
+          txt='La ficha trae '+(v>=500000 ? 'un monto fijo de ' : 'un valor de ')+'<b>$ '+v.toLocaleString('es-CO')+'</b>'+(de?' ('+de+')':'')+'. ¿Ese es el valor que se le paga?';
+        } else {
+          var s0=SV[0], de2=(typeof s0==='string' ? s0 : [s0.servicio, s0.tipo].filter(function(x){ return String(x||'').trim(); }).join(' · ')).toLowerCase();
+          txt='¿Se incluye en la liquidación? Falta el monto en la ficha'+(de2?' ('+de2+')':'')+'.';
+        }
+        out.push({hoja:hoja, nombre:String(d.nombre||hoja), txt:txt, n:n, dias:Object.keys(dias).length, pac:Object.keys(pac).length});
+      });
+    }catch(e){ try{ console.error('porDecidir', e); }catch(_){} }
+    return out;
+  };
+  window.fhPorDecidir = function(){
+    try{
+      var old=document.getElementById('fhPD'); if(old) old.remove();
+      var L=window.fhPorDecidirLista(); if(!L.length) return;
+      var grid=document.getElementById('semGrid'); if(!grid || !grid.parentElement) return;
+      var esc=function(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };
+      var cap=function(t){ return String(t).toLowerCase().replace(/(^|\s)\S/g, function(c){ return c.toUpperCase(); }); };
+      var h='<div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#8a5a00;padding:2px 10px 4px">Por decidir · '+L.length+'</div>';
+      L.forEach(function(x){
+        h+='<div class="fhpd" style="border:1px solid #f0d9a8;background:#fff9ec;border-radius:10px;padding:8px 10px;margin:0 0 6px">'
+          +'<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center"><div style="font-weight:600;font-size:13.5px;line-height:1.3">'+esc(cap(x.hoja))+'</div><span class="pill rev" style="font-size:10.5px;padding:2px 8px">Por decidir</span></div>'
+          +'<div style="font-size:11.5px;color:#5b4a1e;line-height:1.4;margin-top:3px">'+x.txt+'</div>'
+          +'<div style="font-size:11.5px;color:var(--muted);line-height:1.4;margin-top:2px">En este corte: '+x.pac.toLocaleString('es-CO')+' pacientes en '+x.dias+' días. No está sumado. Se resuelve en la ficha.</div></div>';
+      });
+      var box=document.createElement('div'); box.id='fhPD'; box.style.cssText='margin:0 0 8px;padding:0 0 8px;border-bottom:1px solid var(--line)'; box.innerHTML=h;
+      grid.parentElement.insertBefore(box, grid);
+    }catch(e){ try{ console.error('porDecidir', e); }catch(_){} }
   };
 
   /* ===== v58 · ACUERDOS: MANDA LA FICHA (orden del administrador, 23-27/12/2026) =====
